@@ -1,0 +1,20 @@
+{
+  "name": "event-planner",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "bun scripts/build.ts",
+    "venues": "bun scripts/export-venues.mjs",
+    "smoke": "node scripts/smoke.mjs",
+    "start": "./start.sh"
+  },
+  "dependencies": {
+    "fflate": "0.3.11",
+    "three": "^0.187.0",
+    "xlsx": "https://cdn.sheetjs.com/xlsx-0.20.3/xlsx-0.20.3.tgz",
+    "xlsx-js-style": "^1.2.0"
+  },
+  "devDependencies": {
+    "playwright-core": "^1.66.1"
+  }
+}
