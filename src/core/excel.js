@@ -48,8 +48,9 @@ export function workbook(s) {
     ['含税合计', q.upper, '', '', '', q.total / 100],
   ])
   add(b, '物料清单', [
-    ['编号', '名称', '宽 × 深 × 高 (m)', '材质', '数量', '单位', '单件规格'],
-    ...a.map((p) => [p.id, p.name, p.spec || '—', p.material, p.qty, p.unit, p.unitSpec || p.unit]),
+    ['编号', '名称', '宽 × 深 × 高 (m)', '材质', '数量', '单位', '单件规格', '人工校对', '校对备注'],
+    ...a.map((p) => [p.id, p.name, p.spec || '—', p.material, p.qty, p.unit, p.unitSpec || p.unit,
+      p.checked ? '已校对' : '待校对', p.checkNote]),
   ])
   add(b, '点位坐标', [
     ['编号', '名称', 'x (m)', 'y (m)', '宽 (m)', '深 (m)', '高 (m)', '校验结果'],

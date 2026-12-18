@@ -1,7 +1,7 @@
 import { esc } from '../ui/svg.js'
 import { quote, planVersion } from './plan.js'
 import { computeSeatingLayout, geometryBadge } from './geometry.js'
-import { compareTiers } from './tiers.js'
+import { compareTiers, currency } from './tiers.js'
 import { money } from './engine.js'
 
 export const AI_RENDER_LABEL = '设计氛围示意 · AI 生成 · 非实景'
@@ -30,7 +30,7 @@ export function buildCuratorialBrief(s) {
   const unresolved = new Set([s.unrecognized, s.unrecognizedHistory,
     ...(s.history || []).flat().map(h => h.unrecognized ?? (h.path === 'unrecognized' ? h.after : null))
   ].flat(Infinity).filter(Boolean))
-  return { planVersion: planVersion(s), title: s.title, sections: [
+  return { planVersion: planVersion(s), title: s.title, tiers, sections: [
     section('concept','活动主题与设计概念', [
       outdoor ? `以「${v.name}」为背景，用舞台聚集观众，${tents ? '让展棚成为散场后继续交流的停留点' : '让入口与舞台形成连续的视觉引导'}。`
         : `「${v.name}」以演讲为主线，${find('booth').length ? '让来宾在场边体验展品，再带着问题参与讨论' : '用屏幕延伸舞台信息，让后排也能跟上内容'}。`
@@ -68,8 +68,8 @@ export function buildCuratorialBrief(s) {
         Array.from(groups, ([k,n]) => `${k} ${q.base ? (100*n/q.base).toFixed(1)+'%' : '—'}`).join('、') + '。',
       `三档对比保持席位和点位不变。${standard.label}作为比较基准，单独调整后的成交范围请以本版报价单为准。`,
       pending ? `仍超预算 ${yen(pending.gapCents)}，待授权项目尚未扣减。` : '如需压缩开支，建议先比较饰面和视听设备的差价，保留已安排的席位。'
-    ], [['档位','含税合计','较标准版','适用场景'], ...tiers.map(t => [
-      t.label, yen(t.totalCents), (t.totalCents > standard.totalCents ? '+' : '') + money(t.totalCents-standard.totalCents)+' 元', t.suitable
+    ], [['档位','含税合计','较标准版','差价说明'], ...tiers.map(t => [
+      t.label, yen(t.totalCents), (t.totalCents > standard.totalCents ? '+' : '') + money(t.totalCents-standard.totalCents)+' 元', t.deltaSummary
     ])]),
     section('build','搭建顺序与现场复核', [
       `从${door}侧入口核对图纸方向，放线标出通道和预留区。先定位 ${names('stage','screen')}，再布置 ${names('seating')} 与接待设施。`,
@@ -90,4 +90,22 @@ export function renderBriefHtml(brief) {
   return brief.sections.map(({key,title,paragraphs,table}) =>
     `<section data-section="${esc(key)}"><h3>${esc(title)}</h3>${paragraphs.map(p => `<p>${esc(p)}</p>`).join('')}${table ? `<table><thead>${row(table[0],true)}</thead><tbody>${table.slice(1).map(c => row(c,false)).join('')}</tbody></table>` : ''}</section>`
   ).join('')
+}
+
+export function deltaBadge(n) {
+  const sign = n < 0 ? '-' : n > 0 ? '+' : ''
+  return `<span class="delta ${n < 0 ? 'saving' : n > 0 ? 'increase' : ''}">${sign}${currency(n)}</span>`
+}
+
+export function renderTierDetails(tiers) {
+  return tiers.map(t => {
+    const materials = t.breakdown.reduce((sum, p) => sum + p.deltaCents, 0)
+    const explanation = `<h4>${esc(t.label)} · 含税 ${currency(t.totalCents)}　${deltaBadge(t.deltaTotalCents)}</h4>
+      <p>${esc(t.deltaSummary)}</p>`
+    const rows = t.breakdown.map(p => `<tr><td>${esc(p.id)} · ${esc(p.name)}</td>
+      <td>${esc(p.changeDesc)}</td><td>${currency(p.baseCents)}</td>
+      <td>${currency(p.tierCents)}</td><td>${deltaBadge(p.deltaCents)}</td></tr>`).join('')
+    return `<div class="tier-detail">${explanation}${rows ? `<div class="scroll"><table><thead><tr><th>物料</th><th>变更说明</th><th>标准未税</th><th>本档未税</th><th>未税差价</th></tr></thead><tbody>${rows}</tbody></table></div>` : ''}
+      <div class="delta-sum">物料差额 ${deltaBadge(materials)} + 10% 搭运费差额 ${deltaBadge(t.feeDeltaCents)} + 税额差额 ${deltaBadge(t.taxDeltaCents)} = 总差价 ${deltaBadge(t.deltaTotalCents)}</div></div>`
+  }).join('')
 }

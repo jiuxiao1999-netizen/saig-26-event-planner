@@ -3,12 +3,12 @@ import * as X from 'xlsx'
 import { venue, createState, setVenueField, confirmOverlayCalibration } from '../src/core/venues.js'
 import { computeSeatingLayout, errors, geometryBadge, overlap, SEAT } from '../src/core/geometry.js'
 import { applyCommand, generate, adjust } from '../src/core/agent.js'
-import { quote, setPointField, planVersion } from '../src/core/plan.js'
+import { quote, setPointField, planVersion, addCustomExtra, removeCustomExtra, checkAllMaterials } from '../src/core/plan.js'
 import { optimizeBudget, confirmPending, dismissPending } from '../src/core/engine.js'
 import { applyTier, compareTiers } from '../src/core/tiers.js'
 import { svg } from '../src/ui/svg.js'
 import { aiStatus, watermarkPhoto } from '../src/ui/feedback.js'
-import { files, UPLOAD_LABEL } from '../src/core/files.js'
+import { files, proposal, UPLOAD_LABEL } from '../src/core/files.js'
 
 const chair = (s) => s.points.find((p) => p.kind === 'seating')
 const total = (s) => quote(s).total
@@ -353,4 +353,85 @@ test('P2 冲突子句不改任一点，独立有效子句仍可执行', () => {
 test('P2 AI 回退、恢复徽章', () => {
   expect(aiStatus(false)).toBe('🟡 已回退本地离线引擎（AI 响应超时）')
   expect(aiStatus(true)).toContain('已连线')
+})
+
+for (const v of [1, 2]) {
+  test('T05 三档逐项未税差价与费税严格守恒 · 场地 ' + v, () => {
+    const s = venue(v)
+    for (const inclusive of [false, true]) for (const fee of [true, false]) for (const rate of [3, 6, 9, 13]) {
+      Object.assign(s, { inclusive, fee, rate })
+      const { tiers, standardTotalCents } = compareTiers(s)
+      expect(standardTotalCents).toBe(total(s))
+      expect(tiers.map(t => Math.sign(t.deltaTotalCents))).toEqual([-1, 0, 1])
+      expect(tiers[1].breakdown).toEqual([])
+      expect(tiers[2].breakdown.some(p => p.id === 'X01' && p.baseCents === 0)).toBe(true)
+      for (const t of tiers) {
+        let sum = 0
+        for (const p of t.breakdown) {
+          expect(Number.isSafeInteger(p.deltaCents)).toBe(true)
+          expect(p.deltaCents).toBe(p.tierCents - p.baseCents)
+          expect(p.changeDesc).toContain('¥')
+          sum += p.deltaCents
+        }
+        expect(sum + t.feeDeltaCents + t.taxDeltaCents).toBe(t.deltaTotalCents)
+        expect(t.deltaTotalCents).toBe(t.totalCents - standardTotalCents)
+        expect(t.taxDeltaCents).toBe(t.tax - tiers[1].tax)
+        if (!fee) expect(t.feeDeltaCents).toBe(0)
+        expect(t.deltaSummary).toContain(chair(s).qty + ' 席')
+      }
+    }
+  })
+}
+
+test('T05 人工编辑、增删物料、校对、含税报价与 Excel 回读', () => {
+  const s = venue()
+  const edit = (key, value) => expect(setPointField(s, 'P01', key, value).ok).toBe(true)
+  edit('name', '开幕舞台')
+  edit('unitSpec', '加厚台面')
+  edit('material', '红地毯')
+  edit('checked', true)
+  edit('checkNote', '甲方确认加厚地毯')
+  expect(setPointField(s, 'P01', 'qty', 42).ok).toBe(false)
+  const { id } = addCustomExtra(s, { name: '纪念品', unitSpec: '每盒 5 件', material: '礼盒', qty: 3, unit: '盒', price: 123.45 })
+  const q = quote(s)
+  expect([q.fee, q.net, q.tax, q.total, q.upper]).toEqual([202944, 2232379, 133943, 2366322, '贰万叁仟陆佰陆拾叁元贰角贰分'])
+  expect(compareTiers(s).standardTotalCents).toBe(q.total)
+  const pack = files(s, [])
+  const wb = X.read(pack['quote.xlsx'], { type: 'array' })
+  const read = key => X.utils.sheet_to_json(wb.Sheets[key], { header: 1 })
+  const rows = read('物料清单')
+  expect(rows[0].slice(-2)).toEqual(['人工校对', '校对备注'])
+  expect(rows[1]).toEqual(['P01','开幕舞台','10 × 4 × 0.6','红地毯',40,'㎡','加厚台面','已校对','甲方确认加厚地毯'])
+  expect(rows.at(-1).slice(3,8)).toEqual(['礼盒',3,'盒','每盒 5 件','待校对'])
+  expect(read('报价单').at(-5)).toEqual([id,'纪念品',3,'盒',123.45,370.35])
+  expect(read('报价单').at(-1)[5]).toBe(q.total / 100)
+  expect(read('点位坐标')).toHaveLength(11)
+  expect(pack['proposal.html']).toContain('甲方确认加厚地毯')
+  applyTier(s, 'premium')
+  checkAllMaterials(s)
+  expect(quote(s).items.every(p => p.checked)).toBe(true)
+  expect(removeCustomExtra(s, 'X01').ok).toBe(false)
+  applyTier(s, 'standard')
+  expect(total(s)).toBe(q.total)
+  expect(removeCustomExtra(s, id).ok).toBe(true)
+  expect(total(s)).toBe(2323138)
+  expect(s.prices[id]).toBeUndefined()
+})
+
+test('T05 干净蓝图和带水印导出分离，PDF 与 HTML 复用完整 A4 方案书', async () => {
+  const scene = await Bun.file(new URL('../src/ui/scene3d.js', import.meta.url)).text()
+  const clean = scene.split('async function captureBlueprintPng()')[1].split('async function captureWatermarkedPng')[0]
+  expect(clean).toContain('1280, 720')
+  expect(clean).not.toMatch(/fillText|LIVE3D_LABEL/)
+  const s = venue()
+  s.aiRenderDataUrl = 'data:image/jpeg;base64,QUJD'
+  const extras = { snapshot3dPng: 'data:image/png;base64,REVG' }
+  const html = proposal(s, [], extras)
+  expect(files(s, [], extras)['proposal.html']).toBe(html)
+  expect(html.match(/data-section=/g)).toHaveLength(10)
+  expect(html.match(/class="tier-detail"/g)).toHaveLength(3)
+  for (const text of ['@page { size: A4; margin: 12mm }','@media print','break-inside: avoid',
+    '<svg', extras.snapshot3dPng, s.aiRenderDataUrl, '方案示意 · 非实景（AI生成）', '物料差额',
+    '10% 搭运费差额','税额差额','总差价','-¥5,326.28','+¥11,823.24','人工校对','校对备注','人民币大写'])
+    expect(html).toContain(text)
 })

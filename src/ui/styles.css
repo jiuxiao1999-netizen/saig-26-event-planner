@@ -871,3 +871,38 @@ aside footer {
 #attachments:empty {
   display: none;
 }
+
+.delta {
+  display: inline-block;
+  border-radius: 5px;
+  padding: 2px 6px;
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
+  background: #edf2f1;
+  color: #365452;
+}
+.saving { background: #dcf5e7; color: #056142; }
+.increase { background: #fff0d7; color: #944000; }
+.tier-detail { border-top: 1px solid #dae3df; padding: 14px 0; overflow-wrap: anywhere; }
+.tier-detail h4 { margin: 0; font-size: 16px; }
+.tier-detail .scroll { overflow-x: auto; }
+.tier-detail table { min-width: 660px; }
+.tier-detail td:nth-child(n+3) { white-space: nowrap; }
+.delta-sum { line-height: 2.2; margin-top: 8px; font-size: 13px; }
+#check-progress { margin-right: auto; font-weight: 600; }
+.all-checked { color: #057353; }
+.materials input[type=checkbox] { accent-color: #00796c; width: 17px; height: 17px; }
+.materials tr:has(:checked) { background: #f0faf5; }
+.materials tr:focus-within { background: #fff7e8; }
+.materials td:first-child { text-align: center; }
+.materials td:nth-child(5) { white-space: nowrap; }
+.materials input[type=text] { min-width: 120px; padding: 6px; }
+.materials input[data-field=unitSpec] { margin-top: 3px; font-size: 12px; color: #486568; }
+.materials input[data-field=unit] { min-width: 44px; width: 50px; margin-left: 4px; }
+.materials button[data-cmd^=remove] { color: #a84225; display: block; }
+.materials th { white-space: nowrap; }
+.materials td:nth-child(3) { width: 22%; }
+.materials td:nth-child(4) { width: 25%; }
+.tiers .chosen small { color: #b5ded5; }
+.tiers button { margin-top: 8px; }

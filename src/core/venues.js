@@ -133,6 +133,7 @@ export function normalizeState(s) {
       p.footprintW = p.unitW
       p.unitSpec = [p.unitW, p.d, p.h].map((n) => n / 10).join('×') + ' m（单张）'
     }
+    if (p.manualSpec != null) p.unitSpec = p.manualSpec
     if (p.id === 'P09' && !/巴公房子/.test(a.name) && p.name === data[8][1]) {
       p.name = '主题拍照打卡装置'
       if (p.material === data[8][7]) p.material = '木作+主题画面贴膜'

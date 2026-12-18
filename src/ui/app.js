@@ -4,11 +4,11 @@ import { geometryBadge, errors } from '../core/geometry.js'
 import { generate } from '../core/agent.js'
 import { executeTurn, isNew, wantsRender } from '../core/dialog.js'
 import { money, confirmPending, dismissPending } from '../core/engine.js'
-import { quote, setPointField, planVersion, commitPlan } from '../core/plan.js'
-import { AI_RENDER_LABEL, GENERATED_LABEL, LIVE3D_LABEL, UPLOAD_LABEL, files } from '../core/files.js'
+import { quote, setPointField, planVersion, commitPlan, addCustomExtra, removeCustomExtra, checkAllMaterials } from '../core/plan.js'
+import { AI_RENDER_LABEL, GENERATED_LABEL, LIVE3D_LABEL, UPLOAD_LABEL, files, proposal } from '../core/files.js'
 import { parsePricebook } from '../core/excel.js'
 import { applyTier, compareTiers } from '../core/tiers.js'
-import { buildCuratorialBrief, renderBriefHtml } from '../core/curate.js'
+import { buildCuratorialBrief, renderBriefHtml, deltaBadge, renderTierDetails } from '../core/curate.js'
 import { createScene3D } from './scene3d.js'
 import { aiStatus, watermarkPhoto, markedRender } from './feedback.js'
 import { svg, esc } from './svg.js'
@@ -185,7 +185,35 @@ function diffHtml(diff) {
     (d) => `<div>${esc(d.label)}　<del>${esc(d.before)}</del> → <b>${esc(d.after)}</b></div>`,
   )
 }
-function render() {
+function checkProgress(items) {
+  const count = items.filter(r => r.checked).length
+  return count === items.length
+    ? '<b class="all-checked">✓ 全部物料已人工校对</b>'
+    : '人工校对进度：已核对 ' + count + ' / ' + items.length + ' 项'
+}
+
+function materialEditor(items) {
+  const row = (r, i) => {
+    const text = k => field(k, r[k] ?? '', i, 'text')
+    const qty = r.areaAxis
+      ? `<span title="点击编号修改尺寸">${r.w/10}×${r[r.areaAxis]/10}=${r.qty} ㎡</span>`
+      : field('qty', r.qty, i) + (r.custom ? text('unit') : ' ' + esc(r.unit))
+    const id = r.kind === 'extra' ? r.id : `<button data-point="${r.id}" title="编辑点位尺寸">${r.id}</button>`
+    return `<tr data-material="${r.id}">
+      <td><input aria-label="${r.id} 人工校对" type="checkbox" data-field="checked" data-i="${i}" ${r.checked ? 'checked' : ''}></td>
+      <td>${id}${r.custom ? button('删除','remove-extra-' + r.id) : ''}</td>
+      <td>${text('name')}${text('unitSpec')}</td><td>${text('material')}</td>
+      <td>${qty}</td><td>${field('price', r.price, i)}</td>
+      <td>${text('checkNote').replace('<input', '<input placeholder="校对备注"')}</td></tr>`
+  }
+  return `<div class="bar"><span id="check-progress" aria-live="polite">${checkProgress(items)}</span>
+    ${button('全部标为已校对','check-all')}${button('+ 新增自定义物料','add-extra','primary')}</div>
+    <div class="sheet"><table class="materials"><thead><tr><th>校对</th><th>编号</th><th>物料名称 / 单件规格</th>
+    <th>材质</th><th>数量 / 单位</th><th>单价（元）</th><th>校对备注</th></tr></thead>
+    <tbody>${list(items, row)}</tbody></table></div>`
+}
+
+function render(inlineEdit = false) {
   const q = quote(s)
   if (!s.points[idx]) idx = 0
   const p = q.items[idx],
@@ -241,6 +269,13 @@ function render() {
       `<nav>${list(tabs, (name, i) => button(name, 'tab' + i, i === 0 ? 'on' : ''))}</nav><div class="page"><div class="heading"><div><h2>${esc(s.title)}</h2><div class="good warn">空白自定义场地 · 等待输入需求生成点位与报价</div></div><div class="total">含税总计<strong>¥0.00</strong></div></div><div class="empty" style="padding:36px 24px;text-align:center;line-height:1.9"><h3 style="margin:0 0 8px">✨ 全新空白场地已就绪（零残留）</h3><p style="margin:0 0 14px;color:#556">请在左侧对话框输入活动需求（如场地尺寸、人数、预算），并可直接拖入/上传实拍图与平面底图；点击「发送指令」即可从零生成 2D 平面图、实时 3D、策展方案书与报价单。</p>${preImg ? `<div style="display:flex;gap:16px;justify-content:center;flex-wrap:wrap;margin:14px 0">${preImg}</div>` : ''}</div>${client ? '' : venueEditor()}</div>`
     return
   }
+  // Keep the next editor mounted when the previous cell commits on blur.
+  if (inlineEdit && tab === 5 && !client && $('#check-progress')) {
+    $('#check-progress').innerHTML = checkProgress(q.items)
+    $('.total strong').textContent = yuan(q.total)
+    return
+  }
+  const pdf = exp('导出活动方案 PDF', 'pdf')
   let body = ''
   if (tab <= 1) {
     const graphic =
@@ -251,25 +286,31 @@ function render() {
  <div class="edit"><h3>${p.id}　${esc(p.name)}　<small>${p.qty} ${p.unit}　${yuan(p.subtotal)}　${esc(p.unitSpec)}</small></h3>
  ${client ? `${p.spec} m　·　${esc(p.material)}` : `<div class="fields">${list(['x', 'y', 'w', 'd', 'h'], (k, i) => `<label>${['X', 'Y', '宽', '深', '高'][i]} m ${field(k, p[k] / 10, idx)}</label>`)}${p.pricingMode === 'area' ? '' : `<label>数量 ${field('qty', p.qty, idx)}</label>`}<label>材质 ${field('material', p.material, idx, 'text')}</label></div>`}</div>${!client && !tab ? venueEditor() : ''}`
   } else if (tab === 2) body = photos()
-  else if (tab === 3) body = '<article>' + renderBriefHtml(buildCuratorialBrief(s)) + '</article>'
-  else if (tab === 4)
-    body = `<div class="tiers">${list(compareTiers(s).tiers, (t) => `<div class="${t.tier === s.tier ? 'chosen' : ''}"><h3>${esc(t.label)}</h3><strong>${yuan(t.totalCents)}</strong><p>${esc(t.suitable)}</p>${button('切换至' + t.label, 'tier-' + t.tier, t.tier === s.tier ? 'primary' : '')}${list(t.diffs, (d) => `<p>${esc(d.name)} · ${esc(d.material)}<br>${yuan(d.cents)}</p>`)}</div>`)}</div>`
-  else {
+  else if (tab === 3) body = '<div class="bar">' + pdf + '</div><article>' + renderBriefHtml(buildCuratorialBrief(s)) + '</article>'
+  else if (tab === 4) {
+    const { tiers } = compareTiers(s)
+    body = `<div class="tiers">${list(tiers, t => `<div class="${t.tier === s.tier ? 'chosen' : ''}">
+      <h3>${esc(t.label)}　${deltaBadge(t.deltaTotalCents)}</h3><strong>${yuan(t.totalCents)}</strong>
+      <p>${esc(t.deltaSummary)}</p><small>${esc(t.suitable)}</small><br>
+      ${button('切换至' + t.label, 'tier-' + t.tier, t.tier === s.tier ? 'primary' : '')}</div>`)}</div>
+      <h3>三档差价明细 · 以标准版为基准</h3>${renderTierDetails(tiers)}`
+  } else {
     const bill = tab === 6
     if (bill)
       body += client
         ? `<p>${s.inclusive ? '含税' : '不含税'}单价 · 税率 ${s.rate}%</p>`
         : `<div class="bar"><select id="rate">${list([3, 6, 9, 13], (n) => `<option value="${n}" ${s.rate === n ? 'selected' : ''}>${n}%</option>`)}</select><select id="tax"><option>不含税单价</option><option ${s.inclusive ? 'selected' : ''}>含税单价</option></select><label><input type="checkbox" id="fee" ${s.fee ? 'checked' : ''}> 10% 搭建运输费</label><label class="upload">导入价格表 (.xlsx)<input hidden type="file" data-pricebook="1" accept=".xlsx,.xls,.csv"></label>${button('重置价格表', 'reset')}</div>`
-    body += `<div class="sheet"><table><thead><tr><th>点位</th><th>物料名称</th><th>单件规格</th><th>${bill ? '计价' : '材质'}</th><th>数量</th><th>单位</th>${bill ? '<th>单价（元）</th><th>金额（元）</th>' : ''}</tr></thead><tbody>${list(
+    if (!bill && !client) body += materialEditor(q.items)
+    else body += `<div class="sheet"><table><thead><tr><th>点位</th><th>物料名称</th><th>单件规格</th><th>${bill ? '计价' : '材质'}</th><th>数量</th><th>单位</th>${bill ? '<th>单价（元）</th><th>金额（元）</th>' : ''}</tr></thead><tbody>${list(
       q.items,
       (r, i) => {
-        const read = client || r.kind === 'extra'
-        return `<tr class="${p.id === r.id ? 'active' : ''}"><td>${r.kind === 'extra' ? r.id : `<button data-point="${r.id}">${r.id}</button>`}</td><td>${esc(r.name)}</td><td>${esc(r.unitSpec || r.spec || '—')}</td><td>${bill ? r.mode : read ? esc(r.material) : field('material', r.material, i, 'text')}</td><td>${read || r.pricingMode === 'area' ? r.qty : field('qty', r.qty, i)}</td><td>${r.unit}</td>${bill ? `<td>${read ? r.price : field('price', r.price, i)}</td><td>${money(r.subtotal)}</td>` : ''}</tr>`
+        const read = client
+        return `<tr class="${p.id === r.id ? 'active' : ''}"><td>${r.kind === 'extra' ? r.id : `<button data-point="${r.id}">${r.id}</button>`}</td><td>${esc(r.name)}</td><td>${esc(r.unitSpec || r.spec || '—')}</td><td>${bill ? r.mode : read ? esc(r.material) : field('material', r.material, i, 'text')}</td><td>${read || r.pricingMode === 'area' ? r.qty : field('qty', r.qty, i)}</td><td>${esc(r.unit)}</td>${bill ? `<td>${read ? r.price : field('price', r.price, i)}</td><td>${money(r.subtotal)}</td>` : ''}</tr>`
       },
     )}</tbody></table></div>`
     if (bill)
       body += `<div class="sum">搭建运输费　${yuan(q.fee)}　　 未税小计　${yuan(q.net)}　　 税额　${yuan(q.tax)}<h3>含税合计　${yuan(q.total)}　<small>人民币${q.upper}</small></h3></div>`
-    body += `<div class="bar">${exp('导出方案单 HTML', 'html')}${exp('导出报价单 XLSX', 'xlsx')}<small>按面积计价的数量随点位尺寸更新</small></div>`
+    body += `<div class="bar">${pdf}${exp('导出方案单 HTML', 'html')}${exp('导出报价单 XLSX', 'xlsx')}<small>按面积计价的数量随点位尺寸更新</small></div>`
   }
   $('main').innerHTML =
     `<nav>${list(tabs, (name, i) => button(name, 'tab' + i, tab === i ? 'on' : ''))}</nav><div class="page"><div class="heading"><div><h2>${esc(s.title)}</h2><div class="good ${badge.level}">${client && badge.level === 'error' ? '点位布局待复核' : esc(badge.text)}</div></div><div class="total">含税总计<strong>${yuan(q.total)}</strong></div></div>${body}</div>`
@@ -290,7 +331,7 @@ function save() {
     localStorage.hbird = JSON.stringify(prices)
   } catch {}
 }
-function change(title, fn) {
+function change(title, fn, inlineEdit = false) {
   const before = { s, priceList: structuredClone(prices[s.v]), idx, lastBrief, renderPrompt }
   const draft = structuredClone(s)
   let accepted = false
@@ -329,7 +370,8 @@ function change(title, fn) {
         $('#log').insertAdjacentHTML('afterbegin', '<p>' + esc(title) + diffHtml(lastDiff) + '</p>')
         if ($('#log').children.length > 30) $('#log').lastElementChild.remove()
       }
-      if (result.s || lastDiff.length) {
+      if (result.s || lastDiff.some(d => !/\.(checked|checkNote|unitSpec)$/.test(d.path) &&
+          !/^(extras|prices)\.C\d+\b/.test(d.path) && d.path !== 'total')) {
         delete next.aiRenderDataUrl
         renderPrompt = ''
       }
@@ -349,7 +391,7 @@ function change(title, fn) {
     prices[before.s.v] = before.priceList
   }
   save()
-  render()
+  render(accepted && inlineEdit)
   if (s.pendingConfirm) $('#pending').scrollTop = 0
   return accepted
 }
@@ -445,6 +487,8 @@ function summary(plan) {
       name: p.name,
       width: p.w / 10,
       depth: p.d / 10,
+      height: p.h / 10,
+      kind: p.kind,
       x: p.x / 10,
       y: p.y / 10,
       qty: p.qty,
@@ -461,10 +505,13 @@ async function paint(bubble, prompt) {
   refreshAction()
   if (tab === 2) render()
   try {
+    const layout3dDataUrl = await preview().captureBlueprintPng()
+    if (!layout3dDataUrl) throw Error()
     const r = await request(
       'ai-render',
       {
         prompt: prompt || '按本版场地与点位生成活动全景',
+        layout3dDataUrl,
         venueTitle: target.title,
         pointsSummary: summary(target),
         sitePhotoDataUrl: target.venue.customPhotoDataUrl || undefined,
@@ -599,6 +646,41 @@ async function run(force = false, shortcut = '') {
     if (!shortcut) $('#chat').focus({ preventScroll: true })
   }
 }
+async function exportPdf(html) {
+  const filename = 'proposal.pdf'
+  if (live) {
+    try {
+      const response = await fetch('/api/export-pdf', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ html, filename }), signal: AbortSignal.timeout(35000),
+      })
+      if (!response.ok || !response.headers.get('content-type')?.startsWith('application/pdf')) throw Error()
+      const pdf = await response.blob()
+      if (await pdf.slice(0, 5).text() !== '%PDF-') throw Error()
+      const a = document.createElement('a')
+      a.href = URL.createObjectURL(pdf)
+      a.download = filename
+      a.click()
+      setTimeout(() => URL.revokeObjectURL(a.href), 30000)
+      return
+    } catch {
+      // Print the same self-contained document when the local service is unavailable.
+    }
+  }
+  const frame = document.createElement('iframe')
+  frame.title = '活动方案 PDF 打印视图'
+  frame.style.cssText = 'position:fixed;left:-200vw;top:0;width:210mm;height:297mm;border:0'
+  frame.onload = async () => {
+    const win = frame.contentWindow
+    await win.document.fonts.ready
+    win.addEventListener('afterprint', () => frame.remove(), { once: true })
+    win.focus()
+    win.print()
+  }
+  frame.srcdoc = html
+  document.body.append(frame)
+}
+
 async function download(c) {
   if (errors(s).length) return
   try {
@@ -612,7 +694,9 @@ async function download(c) {
       a.click()
       return
     }
-    const f = files(plan, plan.venue.mode === 'custom' ? {} : pictures[plan.v - 1], { snapshot3dPng })
+    const images = plan.venue.mode === 'custom' ? {} : pictures[plan.v - 1]
+    if (c === 'pdf') return await exportPdf(proposal(plan, images, { snapshot3dPng }))
+    const f = files(plan, images, { snapshot3dPng })
     a.download = c === 'zip' ? 'venue-' + plan.v + '.zip' : c === 'html' ? 'proposal.html' : 'quote.xlsx'
     const data =
       c === 'zip'
@@ -647,7 +731,10 @@ function pricing(patch) {
 document.onclick = (e) => {
   const el = e.target.closest('[data-point],[data-cmd]')
   if (!el) return
-  if (el.dataset.point) return selectPoint(el.dataset.point)
+  if (el.dataset.point) {
+    if (tab === 5 || tab === 6) tab = 0
+    return selectPoint(el.dataset.point)
+  }
   const c = el.dataset.cmd
   if (c === 'mode') {
     if (client && designerState) {
@@ -668,8 +755,19 @@ document.onclick = (e) => {
     applyTier(s, c.slice(5))
     if (planVersion(s) !== planVersion(designerState)) delete s.aiRenderDataUrl
   } else if (c.startsWith('tier-')) return change('切换方案档位', (d) => applyTier(d, c.slice(5)))
-  else if (['png', 'zip', 'xlsx', 'html'].includes(c)) return download(c)
+  else if (['png', 'zip', 'xlsx', 'html', 'pdf'].includes(c)) return download(c)
   else if (client) return
+  else if (c === 'check-all') return change('全部标为已校对', checkAllMaterials)
+  else if (c === 'add-extra') {
+    if (change('新增自定义物料', addCustomExtra)) {
+      const input = $('.materials tr:last-child [data-field=name]')
+      input?.select()
+      input?.scrollIntoView({ block: 'nearest' })
+    }
+    return
+  } else if (c.startsWith('remove-extra-')) {
+    return change('删除自定义物料', d => removeCustomExtra(d, c.slice('remove-extra-'.length)))
+  }
   else if (c === 'generate') return run(true)
   else if (c === 'send') return run()
   else if (c.startsWith('detach-')) return venueChange(c.slice(7), null)
@@ -841,7 +939,7 @@ document.onchange = (e) => {
   const a = e.target,
     k = a.dataset.field,
     v = Number(a.value),
-    p = s.points[Number(a.dataset.i)]
+    p = [...s.points, ...s.extras][Number(a.dataset.i)]
   if (a.id === 'switch') {
     tab = 0
     const id = a.value
@@ -899,7 +997,7 @@ document.onchange = (e) => {
   else if (a.id === 'fee') pricing({ fee: a.checked })
   else if (k) {
     if (
-      k !== 'material' &&
+      a.type === 'number' &&
       (!a.value ||
         !Number.isFinite(v) ||
         Math.abs(v) > (k === 'price' ? 1e6 : 10000) ||
@@ -918,11 +1016,12 @@ document.onchange = (e) => {
         d,
         p.id,
         k,
-        k === 'material' ? a.value : ['qty', 'price'].includes(k) ? v : v * 10,
+        a.type === 'checkbox' ? a.checked : a.type === 'text' ? a.value : ['qty', 'price'].includes(k) ? v : v * 10,
       )
-      if (k === 'price' && result.ok && !active.startsWith('custom-')) (prices[d.v] ??= {})[p.priceCode] = d.prices[p.priceCode]
+      if (k === 'price' && result.ok && !p.custom && !p.tierOnly && !active.startsWith('custom-')) (prices[d.v] ??= {})[p.priceCode] = d.prices[p.priceCode]
+      if (result.ok && tab === 5 && a.type === 'text') a.value = a.value.trim()
       return result
-    })
+    }, tab === 5)
   }
 }
 render()

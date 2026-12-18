@@ -39,6 +39,8 @@
   },
   "points": [
     {
+      "checked": false,
+      "checkNote": "",
       "id": "P01",
       "name": "主舞台",
       "x": 70,
@@ -65,6 +67,8 @@
       "subtotal": 480000
     },
     {
+      "checked": false,
+      "checkNote": "",
       "id": "P02",
       "name": "左音响灯光塔",
       "x": 45,
@@ -91,6 +95,8 @@
       "subtotal": 160000
     },
     {
+      "checked": false,
+      "checkNote": "",
       "id": "P03",
       "name": "右音响灯光塔",
       "x": 185,
@@ -117,6 +123,8 @@
       "subtotal": 160000
     },
     {
+      "checked": false,
+      "checkNote": "",
       "id": "P04",
       "name": "观众席",
       "x": 50,
@@ -144,6 +152,8 @@
       "subtotal": 252000
     },
     {
+      "checked": false,
+      "checkNote": "",
       "id": "P05",
       "name": "西排市集展棚",
       "x": 5,
@@ -170,6 +180,8 @@
       "subtotal": 186000
     },
     {
+      "checked": false,
+      "checkNote": "",
       "id": "P06",
       "name": "东排市集展棚",
       "x": 205,
@@ -196,6 +208,8 @@
       "subtotal": 186000
     },
     {
+      "checked": false,
+      "checkNote": "",
       "id": "P07",
       "name": "签到背景墙",
       "x": 10,
@@ -222,6 +236,8 @@
       "subtotal": 122400
     },
     {
+      "checked": false,
+      "checkNote": "",
       "id": "P08",
       "name": "签到台",
       "x": 15,
@@ -249,6 +265,8 @@
       "subtotal": 56000
     },
     {
+      "checked": false,
+      "checkNote": "",
       "id": "P09",
       "name": "巴公房子红砖拍照装置",
       "x": 70,
@@ -275,6 +293,8 @@
       "subtotal": 245000
     },
     {
+      "checked": false,
+      "checkNote": "",
       "id": "P10",
       "name": "入口拱门（可通行）",
       "x": 95,
@@ -399,6 +419,8 @@
     "upper": "贰万叁仟贰佰叁拾壹元叁角捌分",
     "items": [
       {
+        "checked": false,
+        "checkNote": "",
         "id": "P01",
         "name": "主舞台",
         "x": 70,
@@ -425,6 +447,8 @@
         "subtotal": 480000
       },
       {
+        "checked": false,
+        "checkNote": "",
         "id": "P02",
         "name": "左音响灯光塔",
         "x": 45,
@@ -451,6 +475,8 @@
         "subtotal": 160000
       },
       {
+        "checked": false,
+        "checkNote": "",
         "id": "P03",
         "name": "右音响灯光塔",
         "x": 185,
@@ -477,6 +503,8 @@
         "subtotal": 160000
       },
       {
+        "checked": false,
+        "checkNote": "",
         "id": "P04",
         "name": "观众席",
         "x": 50,
@@ -504,6 +532,8 @@
         "subtotal": 252000
       },
       {
+        "checked": false,
+        "checkNote": "",
         "id": "P05",
         "name": "西排市集展棚",
         "x": 5,
@@ -530,6 +560,8 @@
         "subtotal": 186000
       },
       {
+        "checked": false,
+        "checkNote": "",
         "id": "P06",
         "name": "东排市集展棚",
         "x": 205,
@@ -556,6 +588,8 @@
         "subtotal": 186000
       },
       {
+        "checked": false,
+        "checkNote": "",
         "id": "P07",
         "name": "签到背景墙",
         "x": 10,
@@ -582,6 +616,8 @@
         "subtotal": 122400
       },
       {
+        "checked": false,
+        "checkNote": "",
         "id": "P08",
         "name": "签到台",
         "x": 15,
@@ -609,6 +645,8 @@
         "subtotal": 56000
       },
       {
+        "checked": false,
+        "checkNote": "",
         "id": "P09",
         "name": "巴公房子红砖拍照装置",
         "x": 70,
@@ -635,6 +673,8 @@
         "subtotal": 245000
       },
       {
+        "checked": false,
+        "checkNote": "",
         "id": "P10",
         "name": "入口拱门（可通行）",
         "x": 95,

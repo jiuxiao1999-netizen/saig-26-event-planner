@@ -9,6 +9,8 @@ export function quote(s) {
     const qty = area ?? p.qty
     const price = money(s.prices[p.priceCode])
     return {
+      checked: false,
+      checkNote: '',
       ...p,
       area,
       qty,
@@ -50,13 +52,18 @@ function fields(s) {
   for (const k of ['name', 'type', 'W', 'H', 'entrance', 'mode'])
     add('venue.' + k, '场地 ' + k, s.venue[k])
   for (const p of [...s.points, ...s.extras]) {
-    const path = (p.tierOnly ? 'extras.' : 'points.') + p.id + '.'
+    const path = (p.tierOnly || p.custom ? 'extras.' : 'points.') + p.id + '.'
     for (const [k, label] of Object.entries({
       x: '横坐标',
       y: '纵坐标',
       w: '宽度',
       d: '深度',
       h: '高度',
+      name: '名称',
+      unitSpec: '单件规格',
+      unit: '单位',
+      checked: '人工校对',
+      checkNote: '校对备注',
       material: '材质',
       qty: '数量',
     })) {
@@ -64,7 +71,8 @@ function fields(s) {
         add(
           path + k,
           p.name + label,
-          k === 'qty' ? p.qty + p.unit : k === 'material' ? p[k] : p[k] / 10 + ' m',
+          k === 'qty' ? p.qty + p.unit : ['x','y','w','d','h'].includes(k) ? p[k] / 10 + ' m' :
+            k === 'checked' ? (p.checked ? '已校对' : '待校对') : p[k],
         )
     }
     add('prices.' + p.priceCode, p.name + '单价', '¥' + money(s.prices[p.priceCode]))
@@ -87,21 +95,64 @@ export function commitPlan(s, draft, prefix = '') {
   Object.assign(s, draft)
   return record(s, diff)
 }
+const materials = (s) => [...s.points, ...s.extras]
+
+export function checkAllMaterials(s) {
+  const draft = structuredClone(s)
+  for (const p of materials(draft)) p.checked = true
+  return commitPlan(s, draft)
+}
+
+export function addCustomExtra(s, values = {}) {
+  const draft = structuredClone(s)
+  let n = 1
+  while (draft.extras.some(p => p.id === 'C' + n)) n++
+  const id = 'C' + n
+  draft.extras.push({
+    id, priceCode: id, custom: true, pricingMode: 'each', qty: 1,
+    name: '自定义物料', material: '待定', unitSpec: '待定', unit: '项', checked: false, checkNote: '',
+  })
+  draft.prices[id] = 0
+  for (const [key, value] of Object.entries(values)) {
+    const result = setPointField(draft, id, key, value)
+    if (!result.ok) return result
+  }
+  draft.pendingConfirm = null
+  return { ok: true, id, diff: commitPlan(s, draft) }
+}
+
+export function removeCustomExtra(s, id) {
+  const draft = structuredClone(s)
+  const index = draft.extras.findIndex(p => p.custom && p.id === id)
+  if (index < 0) return { ok: false, error: '仅可删除自定义物料', diff: [] }
+  const [removed] = draft.extras.splice(index, 1)
+  delete draft.prices[removed.priceCode]
+  draft.pendingConfirm = null
+  return { ok: true, diff: commitPlan(s, draft) }
+}
+
 export function setPointField(s, id, field, value) {
   const draft = structuredClone(s),
-    p = draft.points.find((p) => p.id === id)
+    p = materials(draft).find((p) => p.id === id)
   const fail = (error) => ({ ok: false, error, diff: [] })
   if (!p) return fail('未找到该点位')
-  if (field === 'price') {
+  const extra = p.custom || p.tierOnly
+  if (field === 'checked') {
+    if (typeof value !== 'boolean') return fail('校对状态无效')
+    p.checked = value
+  } else if (['name', 'material', 'unitSpec', 'checkNote'].includes(field) || (p.custom && field === 'unit')) {
+    if (typeof value !== 'string' || (field !== 'checkNote' && !value.trim()) || value.length > 160)
+      return fail('物料字段无效')
+    p[field] = value.trim()
+    if (!extra && field === 'unitSpec') p.manualSpec = p.unitSpec
+  } else if (field === 'price') {
     if (!Number.isFinite(Number(value)) || Number(value) > Number.MAX_SAFE_INTEGER / 100)
       return fail('单价无效')
     const n = cents(value)
     if (!Number.isSafeInteger(n) || n < 0) return fail('单价无效')
     draft.prices[p.priceCode] = n
-  } else if (field === 'material') {
-    if (typeof value !== 'string' || !value.trim()) return fail('材质无效')
-    p.material = value
   } else {
+    if (extra && field !== 'qty') return fail('增配物料无点位尺寸')
     if (!['x', 'y', 'w', 'd', 'h', 'qty'].includes(field) || !Number.isFinite(value))
       return fail('字段或数字无效')
     if (field === 'qty' && p.areaAxis) return fail('数量由面积计算')
@@ -130,7 +181,7 @@ export function setPointField(s, id, field, value) {
   }
   const result = validatePoint(draft, p)
   if (!result.ok) return { ...fail(result.message), ...result }
-  draft.pendingConfirm = null
+  if (!['checked', 'checkNote'].includes(field)) draft.pendingConfirm = null
   try {
     return { ok: true, diff: commitPlan(s, draft) }
   } catch (e) {

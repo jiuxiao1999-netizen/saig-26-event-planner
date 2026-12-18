@@ -261,6 +261,7 @@ export function createScene3D(container, { onSelectPoint } = {}) {
     observer,
     version,
     state,
+    selectedId,
     preset = 'iso',
     start,
     disposed = false
@@ -400,6 +401,7 @@ export function createScene3D(container, { onSelectPoint } = {}) {
     root.clear()
   }
   function highlight(id) {
+    selectedId = id
     for (const m of root.children) {
       const hot = id && m.userData.id === id
       m.material.color.set(m.userData.color)
@@ -429,6 +431,32 @@ export function createScene3D(container, { onSelectPoint } = {}) {
       version = null
       clear()
       draw()
+    }
+  }
+  async function captureBlueprintPng() {
+    if (!version || (!renderer && !ctx)) throw Error('3D 布局不可用')
+    const { width, height } = canvas
+    const selected = selectedId
+    const lens = camera.clone()
+    // 保持当前机位和视场，宽屏视口转成 16:9 时也不能切掉两侧点位。
+    lens.aspect = 1280 / 720
+    lens.zoom *= Math.min(1, lens.aspect / camera.aspect)
+    lens.updateProjectionMatrix()
+    try {
+      highlight(null)
+      if (renderer) {
+        renderer.setSize(1280, 720, false)
+        renderer.render(scene, lens)
+        return canvas.toDataURL('image/png')
+      }
+      const out = document.createElement('canvas')
+      out.width = 1280
+      out.height = 720
+      paint(out.getContext('2d'), root, lens)
+      return out.toDataURL('image/png')
+    } finally {
+      renderer?.setSize(width, height, false)
+      highlight(selected)
     }
   }
   async function captureWatermarkedPng() {
@@ -475,6 +503,7 @@ export function createScene3D(container, { onSelectPoint } = {}) {
     update,
     setCamera,
     highlight,
+    captureBlueprintPng,
     captureWatermarkedPng,
     dispose,
     get mode() {

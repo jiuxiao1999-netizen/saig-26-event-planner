@@ -51,6 +51,8 @@
   },
   "points": [
     {
+      "checked": false,
+      "checkNote": "",
       "id": "S01",
       "name": "主舞台",
       "x": 50,
@@ -77,6 +79,8 @@
       "subtotal": 324000
     },
     {
+      "checked": false,
+      "checkNote": "",
       "id": "S02",
       "name": "LED 主屏",
       "x": 50,
@@ -103,6 +107,8 @@
       "subtotal": 936000
     },
     {
+      "checked": false,
+      "checkNote": "",
       "id": "S03",
       "name": "左侧辅屏",
       "x": 10,
@@ -129,6 +135,8 @@
       "subtotal": 85000
     },
     {
+      "checked": false,
+      "checkNote": "",
       "id": "S04",
       "name": "右侧辅屏",
       "x": 155,
@@ -155,6 +163,8 @@
       "subtotal": 85000
     },
     {
+      "checked": false,
+      "checkNote": "",
       "id": "S05",
       "name": "剧院式座椅区",
       "x": 35,
@@ -182,6 +192,8 @@
       "subtotal": 264000
     },
     {
+      "checked": false,
+      "checkNote": "",
       "id": "S06",
       "name": "签到台",
       "x": 60,
@@ -209,6 +221,8 @@
       "subtotal": 64000
     },
     {
+      "checked": false,
+      "checkNote": "",
       "id": "S07",
       "name": "品牌签到墙",
       "x": 5,
@@ -235,6 +249,8 @@
       "subtotal": 117600
     },
     {
+      "checked": false,
+      "checkNote": "",
       "id": "S08",
       "name": "茶歇区",
       "x": 120,
@@ -261,6 +277,8 @@
       "subtotal": 152000
     },
     {
+      "checked": false,
+      "checkNote": "",
       "id": "S09",
       "name": "开发者 Demo 展台",
       "x": 5,
@@ -287,6 +305,8 @@
       "subtotal": 165000
     },
     {
+      "checked": false,
+      "checkNote": "",
       "id": "S10",
       "name": "直播导播台",
       "x": 155,
@@ -411,6 +431,8 @@
     "upper": "贰万柒仟陆佰陆拾肆元伍角贰分",
     "items": [
       {
+        "checked": false,
+        "checkNote": "",
         "id": "S01",
         "name": "主舞台",
         "x": 50,
@@ -437,6 +459,8 @@
         "subtotal": 324000
       },
       {
+        "checked": false,
+        "checkNote": "",
         "id": "S02",
         "name": "LED 主屏",
         "x": 50,
@@ -463,6 +487,8 @@
         "subtotal": 936000
       },
       {
+        "checked": false,
+        "checkNote": "",
         "id": "S03",
         "name": "左侧辅屏",
         "x": 10,
@@ -489,6 +515,8 @@
         "subtotal": 85000
       },
       {
+        "checked": false,
+        "checkNote": "",
         "id": "S04",
         "name": "右侧辅屏",
         "x": 155,
@@ -515,6 +543,8 @@
         "subtotal": 85000
       },
       {
+        "checked": false,
+        "checkNote": "",
         "id": "S05",
         "name": "剧院式座椅区",
         "x": 35,
@@ -542,6 +572,8 @@
         "subtotal": 264000
       },
       {
+        "checked": false,
+        "checkNote": "",
         "id": "S06",
         "name": "签到台",
         "x": 60,
@@ -569,6 +601,8 @@
         "subtotal": 64000
       },
       {
+        "checked": false,
+        "checkNote": "",
         "id": "S07",
         "name": "品牌签到墙",
         "x": 5,
@@ -595,6 +629,8 @@
         "subtotal": 117600
       },
       {
+        "checked": false,
+        "checkNote": "",
         "id": "S08",
         "name": "茶歇区",
         "x": 120,
@@ -621,6 +657,8 @@
         "subtotal": 152000
       },
       {
+        "checked": false,
+        "checkNote": "",
         "id": "S09",
         "name": "开发者 Demo 展台",
         "x": 5,
@@ -647,6 +685,8 @@
         "subtotal": 165000
       },
       {
+        "checked": false,
+        "checkNote": "",
         "id": "S10",
         "name": "直播导播台",
         "x": 155,
