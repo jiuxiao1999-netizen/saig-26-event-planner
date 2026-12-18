@@ -6,6 +6,7 @@ import { executeTurn, isNew, wantsRender } from '../core/dialog.js'
 import { money, confirmPending, dismissPending } from '../core/engine.js'
 import { quote, setPointField, planVersion, commitPlan } from '../core/plan.js'
 import { AI_RENDER_LABEL, GENERATED_LABEL, LIVE3D_LABEL, UPLOAD_LABEL, files } from '../core/files.js'
+import { parsePricebook } from '../core/excel.js'
 import { applyTier, compareTiers } from '../core/tiers.js'
 import { buildCuratorialBrief, renderBriefHtml } from '../core/curate.js'
 import { createScene3D } from './scene3d.js'
@@ -104,7 +105,7 @@ document.body.innerHTML = `<header><strong><svg width="40" height="38" viewBox="
 <div id="composer">
 <div id="mounted"></div><div id="attachments"></div>
 <div class="entry"><textarea id="brief" aria-label="活动需求或微调" maxlength="600" placeholder="${briefs[0]}"></textarea><textarea id="chat" tabindex="-1" aria-label="继续微调" maxlength="600" placeholder="继续微调，或描述一场新活动…"></textarea></div>
-<div class="tools">${uploads()}${live ? '<label><input id="autoRender" type="checkbox">随图生图</label>' : ''}</div>
+<div class="tools">${uploads()}<label class="upload">📊 传价格表<input hidden type="file" data-pricebook="1" accept=".xlsx,.xls,.csv"></label>${live ? '<label><input id="autoRender" type="checkbox">随图生图</label>' : ''}</div>
 <div class="actions">${button('生成方案', 'generate')}${button('发送指令', 'send', 'primary')}</div>
 </div>
 <footer>${live ? '在线发送会将需求与场地图交给 agy · 仅用已授权素材' : '本机离线 · 图片不外发　　Shift + 回车换行'}</footer>
@@ -258,7 +259,7 @@ function render() {
     if (bill)
       body += client
         ? `<p>${s.inclusive ? '含税' : '不含税'}单价 · 税率 ${s.rate}%</p>`
-        : `<div class="bar"><select id="rate">${list([3, 6, 9, 13], (n) => `<option value="${n}" ${s.rate === n ? 'selected' : ''}>${n}%</option>`)}</select><select id="tax"><option>不含税单价</option><option ${s.inclusive ? 'selected' : ''}>含税单价</option></select><label><input type="checkbox" id="fee" ${s.fee ? 'checked' : ''}> 10% 搭建运输费</label>${button('重置价格表', 'reset')}</div>`
+        : `<div class="bar"><select id="rate">${list([3, 6, 9, 13], (n) => `<option value="${n}" ${s.rate === n ? 'selected' : ''}>${n}%</option>`)}</select><select id="tax"><option>不含税单价</option><option ${s.inclusive ? 'selected' : ''}>含税单价</option></select><label><input type="checkbox" id="fee" ${s.fee ? 'checked' : ''}> 10% 搭建运输费</label><label class="upload">导入价格表 (.xlsx)<input hidden type="file" data-pricebook="1" accept=".xlsx,.xls,.csv"></label>${button('重置价格表', 'reset')}</div>`
     body += `<div class="sheet"><table><thead><tr><th>点位</th><th>物料名称</th><th>单件规格</th><th>${bill ? '计价' : '材质'}</th><th>数量</th><th>单位</th>${bill ? '<th>单价（元）</th><th>金额（元）</th>' : ''}</tr></thead><tbody>${list(
       q.items,
       (r, i) => {
@@ -778,6 +779,42 @@ async function upload(file, floor, pending = false) {
     document.body.inert = false
   }
 }
+async function importPriceFile(file) {
+  document.body.inert = true
+  try {
+    const bytes = new Uint8Array(await file.arrayBuffer())
+    const parsed = parsePricebook(bytes, s)
+    const before = blank ? 0 : quote(s).total
+    const bubble = userTurn('📊 导入价格表 · ' + file.name)
+    const ok = change('导入价格表 · ' + file.name, (d) => {
+      const prev = structuredClone(d)
+      for (const [code, cents] of Object.entries(parsed.updates)) {
+        d.prices[code] = cents
+        if (!active.startsWith('custom-')) (prices[d.v] ??= {})[code] = cents
+      }
+      return {
+        diff: commitPlan(prev, d),
+        note: `已从「${parsed.sheetName}」导入 ${parsed.matched.length} 项单价`,
+      }
+    })
+    const tasks = ok
+      ? [
+          `📊 解析「${parsed.sheetName}」并匹配更新 ${parsed.matched.length} 项单价`,
+          ...parsed.matched.slice(0, 4).map((m) => `${m.id} ${m.name} → ¥${money(m.cents)}`),
+        ]
+      : [note]
+    if (blank) {
+      bubble.querySelector('.assistant').innerHTML = `<div class="step"><b>💰 价格表已预装</b><span>已从「${esc(parsed.sheetName)}」导入 ${parsed.matched.length} 项单价，发活动需求生成时将自动按此表核价。</span></div>`
+    } else reply(bubble, before, tasks)
+    $('#note').hidden = false
+    $('#note').textContent = `已导入价格表（${parsed.sheetName} · 更新 ${parsed.matched.length} 项单价）`
+  } catch (e) {
+    $('#note').hidden = false
+    $('#note').textContent = '价格表导入失败 · ' + (e?.message || '请使用标准 .xlsx / .csv 价格表')
+  } finally {
+    document.body.inert = false
+  }
+}
 const composer = $('#composer')
 composer.ondragover = (e) => {
   e.preventDefault()
@@ -786,10 +823,13 @@ composer.ondragover = (e) => {
 composer.ondragleave = () => composer.classList.remove('over')
 composer.ondrop = composer.onpaste = async (e) => {
   composer.classList.remove('over')
-  const files = [...(e.dataTransfer || e.clipboardData).files].filter((f) => f.type.startsWith('image/'))
-  if (!files.length && e.type === 'paste') return
+  const all = [...(e.dataTransfer || e.clipboardData).files]
+  const sheet = all.find((f) => /\.(xlsx|xls|csv)$/i.test(f.name))
+  const imgs = all.filter((f) => f.type.startsWith('image/'))
+  if (!sheet && !imgs.length && e.type === 'paste') return
   e.preventDefault()
-  for (const file of files.slice(0, 2)) await upload(file, staged.has(photoKey), true)
+  if (sheet) await importPriceFile(sheet)
+  for (const file of imgs.slice(0, 2)) await upload(file, staged.has(photoKey), true)
   $('#chat').focus({ preventScroll: true })
 }
 document.oninput = (e) => {
@@ -845,6 +885,10 @@ document.onchange = (e) => {
     composer.classList.remove('follow')
     $('#brief').tabIndex = 0
     $('#chat').tabIndex = -1
+  } else if (a.dataset.pricebook && a.files[0]) {
+    const file = a.files[0]
+    a.value = ''
+    return importPriceFile(file)
   } else if (a.dataset.photo && a.files[0]) {
     const file = a.files[0]
     a.value = ''

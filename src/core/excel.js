@@ -62,3 +62,76 @@ export function workbook(s) {
   ])
   return new Uint8Array(write(b))
 }
+
+const normName = (v) => String(v ?? '').replace(/[\s·\-_()（）【】]/g, '').toLowerCase()
+const parseYuan = (v) => {
+  if (typeof v === 'number') return Number.isFinite(v) ? v : NaN
+  const cleaned = String(v ?? '').replace(/[¥￥,\s元/㎡个把张套组项]/g, '')
+  return cleaned ? Number(cleaned) : NaN
+}
+
+export function parsePricebook(bytes, s) {
+  const book = X.read(bytes, { type: 'array' })
+  const sheetName =
+    book.SheetNames.find((n) => /价格/.test(n)) ||
+    book.SheetNames.find((n) => /报价/.test(n)) ||
+    book.SheetNames[0]
+  if (!sheetName) throw Error('Excel 中未找到工作表')
+  const rows = X.utils.sheet_to_json(book.Sheets[sheetName], { header: 1, defval: '' })
+  let headIdx = -1,
+    codeCol = -1,
+    nameCol = -1,
+    priceCol = -1
+  for (let i = 0; i < Math.min(8, rows.length); i++) {
+    const row = rows[i].map((c) => String(c ?? '').trim())
+    const pIdx = row.findIndex((c) => /单价|标准价|价格|price/i.test(c) && !/总价|合计|金额|小计/.test(c))
+    if (pIdx < 0) continue
+    headIdx = i
+    priceCol = pIdx
+    codeCol = row.findIndex((c) => /^(代码|编码|编号|点位|id|code|pricecode)$/i.test(c))
+    nameCol = row.findIndex((c) => /名称|项目|物料|品名|name/i.test(c))
+    if (codeCol < 0 && i === 0 && /· v[0-9a-f]{8}/i.test(row[0])) codeCol = 0
+    break
+  }
+  if (headIdx < 0 || priceCol < 0) throw Error('未识别到「单价」列，请检查价格表表头')
+  const byCode = new Map(),
+    byId = new Map(),
+    byName = new Map()
+  for (const p of s.points) {
+    byCode.set(String(p.priceCode).toLowerCase(), p)
+    byId.set(String(p.id).toLowerCase(), p)
+    byName.set(normName(p.name), p)
+  }
+  const updates = new Map()
+  const matched = []
+  let skipped = 0
+  for (let i = headIdx + 1; i < rows.length; i++) {
+    const row = rows[i]
+    if (!row || row.every((c) => String(c ?? '').trim() === '')) continue
+    const rawCode = codeCol >= 0 ? String(row[codeCol] ?? '').trim() : ''
+    const rawName = nameCol >= 0 ? String(row[nameCol] ?? '').trim() : ''
+    if (/^(搭建运输费|未税小计|税额|含税合计|合计|总计)$/.test(rawCode || rawName)) continue
+    const yuan = parseYuan(row[priceCol])
+    if (!Number.isFinite(yuan) || yuan < 0 || yuan > 1e6) continue
+    let target =
+      (rawCode && (byCode.get(rawCode.toLowerCase()) || byId.get(rawCode.toLowerCase()))) ||
+      (rawName && byName.get(normName(rawName)))
+    if (!target && rawName) {
+      const q = normName(rawName)
+      if (q.length >= 2)
+        target = s.points.find((p) => {
+          const pn = normName(p.name)
+          return pn.includes(q) || q.includes(pn)
+        })
+    }
+    if (!target) {
+      skipped++
+      continue
+    }
+    const cents = Math.round(yuan * 100)
+    updates.set(target.priceCode, cents)
+    matched.push({ id: target.id, name: target.name, priceCode: target.priceCode, cents })
+  }
+  if (!updates.size) throw Error(`在「${sheetName}」中未匹配到当前场地的物料单价`)
+  return { sheetName, updates: Object.fromEntries(updates), matched, skipped }
+}
