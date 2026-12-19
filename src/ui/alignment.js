@@ -37,7 +37,8 @@ export function alignmentHtml(plan, { url, title, label, action, redraw, downloa
         <label class="align-control"><span>卷帘位置</span><input type="range" value="50" min="0" max="100" step="1"><output>50%</output></label>
       </div>
       <div class="align-plan">
-        <h3>2D 平面图 <span>↑ 北</span></h3>
+        <h3>2D 平面图 <span>↑ 北</span><button type="button" class="zoom-plan" aria-haspopup="dialog">放大</button></h3>
+        <dialog aria-label="2D 平面图"><form method="dialog"><strong>2D 平面图 · ↑ 北</strong><button>关闭</button></form></dialog>
         ${svg(plan)}
         <small>选点查看 3D 投影位置</small>
         <div class="anchor-list">${anchors.map(p => `<button data-anchor="${esc(p.id)}"><b>${esc(p.id)}</b><span>${esc(p.name.split('（')[0])}</span><em>${p.position}</em></button>`).join('')}</div>
@@ -84,10 +85,18 @@ export async function mountAlignment(root, plan, scene) {
     drag(e)
   }
   marks.onpointermove = e => { if (marks.hasPointerCapture(e.pointerId)) drag(e) }
+  const dialog = get('.align-plan dialog')
+  const drawing = get('.align-plan svg')
+  get('.zoom-plan').onclick = () => {
+    dialog.append(drawing)
+    dialog.showModal()
+  }
+  dialog.onclose = () => dialog.after(drawing)
   get('.align-plan').onclick = e => {
     const el = e.target.closest('[data-point],[data-anchor]')
     if (!el) return
     e.stopPropagation()
+    if (dialog.open) dialog.close()
     const id = el.dataset.point || el.dataset.anchor
     const p = projections.find(p => p.id === id)
     marker.hidden = !marker.hidden && marker.textContent === id
@@ -108,6 +117,23 @@ export async function mountAlignment(root, plan, scene) {
     reference.src = frames.get(plan)?.blueprint || await scene.captureBlueprintPng()
     await reference.decode()
     layers.replaceChildren(reference)
+    // Preserve the exact sent frame and its geometry. Only the display copy
+    // drops the renderer's flat backdrop so the dark canvas shows through.
+    const preview = document.createElement('canvas')
+    preview.width = reference.naturalWidth
+    preview.height = reference.naturalHeight
+    preview.setAttribute('aria-hidden', 'true')
+    const context = preview.getContext('2d')
+    if (context) {
+      context.drawImage(reference, 0, 0)
+      const frame = context.getImageData(0, 0, preview.width, preview.height)
+      const pixels = frame.data
+      for (let i = 0; i < pixels.length; i += 4) {
+        if (pixels[i] === 237 && pixels[i + 1] === 243 && pixels[i + 2] === 241) pixels[i + 3] = 0
+      }
+      context.putImageData(frame, 0, 0)
+      layers.append(preview)
+    }
   } catch {
     get('[data-view-mode=pure]').click()
     get('.aspect-warning').textContent = '本版蓝图不可用，暂无法比对'

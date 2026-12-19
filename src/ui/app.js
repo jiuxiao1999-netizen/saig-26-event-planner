@@ -130,6 +130,7 @@ try {
 applyTheme(initialTheme)
 themeButton.onclick = () => {
   applyTheme(document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark')
+  scene?.draw()
   try { localStorage.setItem('hbirdTheme', document.documentElement.dataset.theme) } catch {}
 }
 
@@ -262,6 +263,7 @@ function render(inlineEdit = false) {
       badge.level === 'error' ? '<button disabled' : '<button',
     )
   document.body.classList.toggle('client', client)
+  $('#mode').setAttribute('aria-pressed', String(client))
   $('#mode').textContent = client ? '设计师工作模式' : '客户演示模式'
   $('#zip').innerHTML = blank
     ? button('一键导出成品包', 'zip', 'primary').replace('<button', '<button disabled')
@@ -320,7 +322,7 @@ function render(inlineEdit = false) {
     const graphic =
       tab === 0
         ? `${svg(s, p.id)}<div class="legend">每格 1 m　·　粗线 5 m　<span>┄ 安全通道</span>　<em>▧ 扩展预留区</em>　↑ 北　·　左上角为原点</div>`
-        : `<div id="space"></div><div class="canonical-guide">标准机位 · ${esc(orientation(s))}</div><div class="bar">${list(['canonical', 'iso', 'top', 'audience', 'stage'], (k, i) => button(['锁定正南机位', '轴测', '俯视', '观众视角', '舞台视角'][i], 'camera-' + k, camera === k ? 'primary' : ''))}${button('导出 PNG', 'png')}</div><small id="sceneInfo"></small>`
+        : `<div id="space"></div><div class="canonical-guide">标准机位 · ${esc(orientation(s))}</div><div class="bar">${list(['canonical', 'iso', 'top', 'audience', 'stage'], (k, i) => button(['恢复同机位 · 正南', '轴测', '俯视', '观众视角', '舞台视角'][i], 'camera-' + k, camera === k ? 'primary' : ''))}${button('导出 PNG', 'png')}</div><small id="sceneInfo"></small>`
     body = `<div class="split"><div class="drawing">${graphic}</div><div class="points"><h3>点位索引　${s.points.length}</h3>${list(s.points, (r) => `<button class="${p.id === r.id ? 'active' : ''}" data-point="${r.id}"><b>${r.id}</b>${esc(r.name)}</button>`)}</div></div>
  <div class="edit"><h3>${p.id}　${esc(p.name)}　<small>${p.qty} ${p.unit}　${yuan(p.subtotal)}　${esc(p.unitSpec)}</small></h3>
  ${client ? `${p.spec} m　·　${esc(p.material)}` : `<div class="fields">${list(['x', 'y', 'w', 'd', 'h'], (k, i) => `<label>${['X', 'Y', '宽', '深', '高'][i]} m ${field(k, p[k] / 10, idx)}</label>`)}${p.pricingMode === 'area' ? '' : `<label>数量 ${field('qty', p.qty, idx)}</label>`}<label>材质 ${field('material', p.material, idx, 'text')}</label></div>`}</div>${!client && !tab ? venueEditor() : ''}`
@@ -814,7 +816,9 @@ document.onclick = (e) => {
   } else if (c.startsWith('tab')) tab = Number(c.slice(-1))
   else if (c.startsWith('camera-')) {
     camera = c.slice(7)
-    scene.setCamera(camera)
+    for (const button of document.querySelectorAll('[data-cmd^="camera-"]'))
+      button.classList.toggle('primary', button === el)
+    return scene.setCamera(camera, true)
   } else if (client && c.startsWith('tier-')) {
     designerState ??= s
     s = structuredClone(designerState)

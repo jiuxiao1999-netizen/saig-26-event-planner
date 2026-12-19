@@ -40,6 +40,12 @@ html[data-theme="light"] body{background:#edf3f2;color:#183c42}
 [data-theme="light"] :is(.ok,.sub){color:#056751}
 [data-theme="light"] .warn{color:#854b00}
 [data-theme="light"] .err{color:#aa263c}
+.btn:hover{background:#085e58;color:white}
+.btn.ghost:hover{background:#26464f;color:white}
+.btn:focus-visible{outline:2px solid #66d9be;outline-offset:3px}
+tbody tr:hover{background:#183339}
+[data-theme="light"] :is(tbody tr:hover,.btn.ghost:hover){background:#d9ede9;color:#123c41}
+[data-theme="light"] .btn:focus-visible{outline-color:#056751}
 </style></head><body><div class="wrap">
 <header><div class="brand"><h1>蜂鸟策展智能体 · 后端服务管理后台（Admin Console）</h1><span class="badge" id="alive">● NODE API 运行中</span></div>
 <div class="actions"><button class="btn ghost" type="button" id="theme-toggle"></button><button class="btn" onclick="ping()">执行探活自检</button><a class="btn ghost" href="/">返回前台工作台 ↗</a></div></header>

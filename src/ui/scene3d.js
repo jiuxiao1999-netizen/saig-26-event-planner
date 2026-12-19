@@ -255,9 +255,9 @@ function populate(root, s) {
 }
 
 // Project the actual triangles, including every chair instance, into a painter-sorted canvas.
-function paint(ctx, root, camera) {
+function paint(ctx, root, camera, background = '#edf3f1') {
   const { width: w, height: h } = ctx.canvas
-  ctx.fillStyle = '#edf3f1'
+  ctx.fillStyle = background
   ctx.fillRect(0, 0, w, h)
   const vp = new T.Matrix4().multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)
   const faces = []
@@ -312,6 +312,7 @@ export function createScene3D(container, { onSelectPoint } = {}) {
     state,
     selectedId,
     preset = 'canonical',
+    transition, pendingDraw, canonicalPosition, canonicalTarget,
     start,
     disposed = false
   const scene = new T.Scene(),
@@ -337,6 +338,8 @@ export function createScene3D(container, { onSelectPoint } = {}) {
     if (!context) throw Error()
     renderer = new T.WebGLRenderer({ canvas, context, antialias: true })
     renderer.shadowMap.enabled = true
+    // Only layout changes affect the fixed sun and its shadow map.
+    renderer.shadowMap.autoUpdate = false
     renderer.shadowMap.type = T.PCFShadowMap
   } catch {
     fallback()
@@ -348,14 +351,27 @@ export function createScene3D(container, { onSelectPoint } = {}) {
     if (!state || disposed) return
     const angle = controls?.getAzimuthalAngle() ?? 0
     compass.style.setProperty('--heading', angle + 'rad')
-    const aligned = Math.abs(angle) < 0.001
+    const aligned = canonicalPosition && camera.position.distanceTo(canonicalPosition) < 0.001 &&
+      controls.target.distanceTo(canonicalTarget) < 0.001
     compass.title = aligned ? '北在上，西在左，东在右' : '自由观察中，生图仍从正南朝北取景'
     container.dataset.aligned = String(aligned)
     try {
       camera.updateMatrixWorld()
       root.updateMatrixWorld()
-      if (renderer) renderer.render(scene, camera)
-      else if (ctx) paint(ctx, root, camera)
+      const dark = document.documentElement.dataset.theme === 'dark'
+      const floor = root.children[0]
+      try {
+        if (dark) {
+          scene.background.set(0x0c1c26)
+          floor?.material.color.set(0x526b76)
+        }
+        if (renderer) renderer.render(scene, camera)
+        else if (ctx) paint(ctx, root, camera, dark ? '#0c1c26' : undefined)
+      } finally {
+        // Keep the light, neutral blueprint used by AI and offline exports.
+        scene.background.set(0xedf3f1)
+        if (dark && floor) floor.material.color.set(floor.userData.color)
+      }
     } catch {
       if (renderer) {
         controls?.dispose()
@@ -371,7 +387,15 @@ export function createScene3D(container, { onSelectPoint } = {}) {
     controls = new OrbitControls(camera, canvas)
     controls.maxPolarAngle = Math.PI * 0.495
     controls.minDistance = 0.5
-    controls.addEventListener('change', draw)
+    controls.rotateSpeed = 0.65
+    controls.addEventListener('start', () => cancelAnimationFrame(transition))
+    controls.addEventListener('change', () => {
+      if (pendingDraw) return
+      pendingDraw = requestAnimationFrame(() => {
+        pendingDraw = null
+        draw()
+      })
+    })
     canvas.onpointerdown = (e) => (start = [e.clientX, e.clientY])
     canvas.onclick = (e) => {
       if (!start || Math.hypot(e.clientX - start[0], e.clientY - start[1]) > 5) return
@@ -401,11 +425,35 @@ export function createScene3D(container, { onSelectPoint } = {}) {
       if (area) onSelectPoint?.(area.id)
     }
   }
-  function setCamera(name) {
+  function setCamera(name, animate = false) {
+    cancelAnimationFrame(transition)
     preset = name
     if (!state || !controls) return
     if (name === 'canonical') {
-      controls.target.copy(lockCanonicalBlueprintCamera(camera, state))
+      const from = controls.target.clone()
+      const orbit = new T.Spherical().setFromVector3(camera.position.clone().sub(from))
+      canonicalTarget = lockCanonicalBlueprintCamera(camera, state)
+      canonicalPosition = camera.position.clone()
+      const radius = canonicalPosition.distanceTo(canonicalTarget)
+      if (animate && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+        // Interpolate the orbit, so even a 180° return never cuts through the stage.
+        const startTime = performance.now()
+        const step = now => {
+          const t = T.MathUtils.clamp((now - startTime) / 480, 0, 1)
+          if (t === 1) return setCamera('canonical')
+          const u = t * t * (3 - 2 * t)
+          controls.target.lerpVectors(from, canonicalTarget, u)
+          camera.position.setFromSphericalCoords(
+            T.MathUtils.lerp(orbit.radius, radius, u),
+            T.MathUtils.lerp(orbit.phi, Math.PI / 4, u),
+            orbit.theta * (1 - u),
+          ).add(controls.target)
+          controls.update()
+          transition = requestAnimationFrame(step)
+        }
+        return step(startTime)
+      }
+      controls.target.copy(canonicalTarget)
       controls.update()
       draw()
       return
@@ -487,6 +535,7 @@ export function createScene3D(container, { onSelectPoint } = {}) {
         sun.position.copy(sun.target.position).add(new T.Vector3(r, 2 * r, r * 0.7))
         Object.assign(sun.shadow.camera, { left: -r, right: r, top: r, bottom: -r, far: r * 5 })
         sun.shadow.camera.updateProjectionMatrix()
+        if (renderer) renderer.shadowMap.needsUpdate = true
         if (fit || ['canonical', 'audience', 'stage'].includes(preset)) setCamera(preset)
       }
       highlight(id)
@@ -550,6 +599,8 @@ export function createScene3D(container, { onSelectPoint } = {}) {
   }
   function dispose() {
     disposed = true
+    cancelAnimationFrame(transition)
+    cancelAnimationFrame(pendingDraw)
     observer?.disconnect()
     controls?.dispose()
     clear()
@@ -568,6 +619,7 @@ export function createScene3D(container, { onSelectPoint } = {}) {
   } catch {}
   return {
     update,
+    draw,
     setCamera,
     highlight,
     captureBlueprintPng,

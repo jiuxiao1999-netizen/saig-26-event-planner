@@ -72,7 +72,8 @@ button.primary:hover {
   background: #006455;
 }
 button:disabled {
-  opacity: 0.45;
+  opacity: 1;
+  border-style: dashed;
   cursor: default;
 }
 .workspace {
@@ -215,7 +216,7 @@ nav button {
 }
 em {
   font-style: normal;
-  color: #997226;
+  color: #815819;
 }
 .points {
   width: 225px;
@@ -1058,9 +1059,10 @@ header .designer { display: flex; align-items: center; min-width: 0; white-space
 
 html[data-theme="dark"] {
   color-scheme: dark;
-  --panel: #14282e;
-  --field: #203b42;
-  --line: #426068;
+  --panel: #142630;
+  --canvas: #0c1c26;
+  --field: #203945;
+  --line: #38535f;
   --ink: #edf7f6;
   --muted: #b4cece;
   --mint: #74e8cd;
@@ -1068,7 +1070,7 @@ html[data-theme="dark"] {
 }
 [data-theme="dark"] body { background: #09171c; color: var(--ink) }
 [data-theme="dark"] :is(header,main,dialog) { background: var(--panel); color: var(--ink) }
-[data-theme="dark"] #composer, [data-theme="dark"] :is(button,select,input,textarea,.upload) {
+[data-theme="dark"] #composer, [data-theme="dark"] :is(button,select,input,textarea,option), [data-theme="dark"] .upload {
   background: var(--field);
   color: var(--ink);
   border-color: #57767d;
@@ -1082,21 +1084,90 @@ html[data-theme="dark"] {
 [data-theme="dark"] :is(small,.fields label,.legend,.total,.custom,.align-heading span,.align-control,.materials input[data-field=unitSpec]) { color: var(--muted) }
 [data-theme="dark"] :is(.fields input,.align-heading) { color: var(--ink) }
 [data-theme="dark"] #status, [data-theme="dark"] :is(.on,.total strong,.legend span,.points button b,.upload,.all-checked,article h3,.canonical-guide,.align-plan h3 span,.anchor-list em) { color: var(--mint) }
-html[data-theme="dark"] nav button { background: transparent; border-color: transparent; color: var(--muted) }
-[data-theme="dark"] nav button.on { color: var(--mint); border-color: currentColor }
+[data-theme="dark"] nav button { background: transparent; border-color: transparent; color: var(--muted) }
+[data-theme="dark"] nav button.on { background: #163c42; color: var(--mint); border-color: currentColor }
 [data-theme="dark"] :is(.good,.saving,.materials tr:has(:checked),.tiers .chosen,.align-tools [aria-pressed=true]) {
   background: #124c46;
   color: var(--mint);
   border-color: #53cbb3;
 }
 [data-theme="dark"] :is(em,.align-tools span,.align-legend) { color: var(--amber) }
-[data-theme="dark"] :is(.active,.warning,.good.warn,#pending:not(:empty),.increase,.materials tr:focus-within,.renderBtn,#theme-toggle) {
+[data-theme="dark"] :is(.active,.warning,.good.warn,#pending:not(:empty),.increase,.materials tr:focus-within,.renderBtn), [data-theme="dark"] #theme-toggle {
   background: #49371e;
   color: var(--amber);
   border-color: #b28a4b;
 }
 [data-theme="dark"] :is(.bad,.good.error,.materials button[data-cmd^=remove]) { background: #532934; color: #ffb9c0 }
-[data-theme="dark"] :is(button:hover,.upload:hover,.anchor-list .located,#theme-toggle:hover) { background: #305963; color: white }
+[data-theme="dark"] :is(button:hover,.upload:hover,.anchor-list .located), [data-theme="dark"] #theme-toggle:hover { background: #305963; color: white }
 [data-theme="dark"] button.primary { background: #00796c; color: white }
 [data-theme="dark"] button.primary:hover { background: #006455 }
 [data-theme="dark"] #space:has([data-aligned=false]) + .canonical-guide::before { color: var(--amber) }
+
+/* Keyboard, hover and disabled states keep a readable foreground in both themes. */
+:focus-visible { outline: 2px solid #007366; outline-offset: 2px }
+select:hover, option:checked { background: #dff2ee; color: #084e48 }
+#chips button:hover { background: #306568; color: white }
+#mode[aria-pressed=true] { background: #125951; color: white }
+#mode[aria-pressed=true]:hover { background: #08473f }
+button:disabled, button:disabled:hover { background: #e3eae9; color: #49615f }
+::placeholder { color: #526b73; opacity: 1 }
+.viewport canvas { cursor: grab }
+.viewport canvas:active { cursor: grabbing }
+
+[data-theme="dark"] aside { background: #102e38 }
+[data-theme="dark"] :is(.assistant,.welcome,#log) { background: #1b414b }
+[data-theme="dark"] .user { background: #135d55; color: #e2fff6 }
+[data-theme="dark"] :is(.sum,#note:not(:empty)) { background: #123d43; color: var(--ink) }
+[data-theme="dark"] .sum small { color: var(--mint) }
+[data-theme="dark"] ::placeholder { color: var(--muted) }
+[data-theme="dark"] :focus-visible { outline-color: var(--mint) }
+[data-theme="dark"] :is(input,textarea,select):focus { background: #102b36; border-color: var(--mint) }
+[data-theme="dark"] :is(.edit,.align-plan,.tiers > div:not(.chosen)) { background: #192f3b }
+[data-theme="dark"] :is(.drawing,.align-plan) svg { background: var(--canvas) !important; border-color: var(--line) }
+[data-theme="dark"] .photos img,
+[data-theme="dark"] .compare .result-image,
+[data-theme="dark"] .compare #snapshot,
+[data-theme="dark"] .viewport { background: var(--canvas); border-color: var(--line) }
+[data-theme="dark"] tbody tr:nth-child(even):not(.active) { background-color: #192e39 }
+[data-theme="dark"] tbody tr:not(.active):hover { background-color: #244451 }
+[data-theme="dark"] .materials tr:has(:checked) { background-color: #124c46 }
+[data-theme="dark"] .materials tr:focus-within { background-color: #49371e }
+[data-theme="dark"] #mode[aria-pressed=true],
+[data-theme="dark"] option:checked { background: #16564f; color: #acffeb; border-color: #58cbb4 }
+[data-theme="dark"] :is(select:hover,nav button:hover,.tools .upload:hover,button[data-view-mode]:hover),
+[data-theme="dark"] #mode:hover,
+[data-theme="dark"] :is(#attachments,#mounted) button:hover { background: #305963; color: white }
+[data-theme="dark"] :is(.align-tools [aria-pressed=true],.anchor-list button.located) { box-shadow: inset 0 -2px var(--mint) }
+[data-theme="dark"] :is(button:disabled,button:disabled:hover) { background: #21333c; color: #acc3cc }
+[data-theme="dark"] .align-control input { accent-color: var(--mint) }
+[data-theme="dark"] [data-view=wipe] .compare-marks i { background: #87efda }
+[data-theme="dark"] [data-view=wipe] .compare-marks i::after { border-color: #87efda }
+
+/* These presentation attributes are shared with standalone light SVG exports. */
+[data-theme="dark"] :is(.drawing,.align-plan) svg {
+  & g[stroke="#c6d8d9"] { stroke: #314c5d }
+  & path[stroke-width="3"] { stroke: #486679 }
+  & rect[fill="#d8f3e9"] { fill: #145047; stroke: #65dcbc }
+  & text[fill="#157362"] { fill: #a0ffe3 }
+  & rect[fill="#fff4cf"] { fill: #47391f; stroke: #e7b960 }
+  & text[fill="#946728"] { fill: #ffe0a1 }
+  & [data-point] > rect:first-of-type { stroke: #90bcc6 }
+  & [data-point].located > rect:first-of-type, & [data-point] > rect[stroke="#ffb43c"], & [data-point]:hover > rect:first-of-type { stroke: #ffcb66 }
+  & rect[fill="#337a97"] { fill: #224d67 }
+  & rect[data-seat] { fill: #7bc8e8 }
+  & [data-point] text:not([fill="white"],[fill="#a6e7d9"]) { fill: #a6e2ff }
+  & rect[fill="#bc6b3c"] { fill: #84472a }
+  & rect[fill="#8465a9"] { fill: #634887 }
+  & rect[fill="#487074"] { fill: #365d67 }
+  & rect[fill="#ca4343"] { fill: #983842 }
+  & text { paint-order: stroke; stroke: #09171cb3; stroke-width: 5px }
+}
+.compare #snapshot canvas { display: none; width: 100%; pointer-events: none }
+[data-theme="dark"] .compare #snapshot:has(canvas) img { display: none }
+[data-theme="dark"] .compare #snapshot canvas { display: block }
+.align-plan h3 { align-items: center }
+.zoom-plan { padding: 2px 8px; font-size: 12px }
+.align-plan dialog { width: min(90vw, 1120px); padding: 16px; border: 1px solid #61848c; border-radius: 12px }
+.align-plan dialog::backdrop { background: #030c14bf }
+.align-plan form { display: flex; align-items: center; justify-content: space-between }
+.align-plan dialog svg { max-height: 75dvh; margin-bottom: 0 }
