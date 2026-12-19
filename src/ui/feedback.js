@@ -1,6 +1,14 @@
 import { GENERATED_LABEL, UPLOAD_LABEL } from '../core/files.js'
 
-export function aiStatus(connected) {
+export function providerLabel(provider) {
+  return ({ dashscope: '阿里云百炼', ark: '火山方舟', gemini: 'Gemini API',
+    'gemini-api': 'Gemini API', offline: '离线引擎' })[provider] || '本机 agy'
+}
+
+export function aiStatus(connected, provider) {
+  if (['dashscope', 'ark'].includes(provider)) return '🟢 ' + providerLabel(provider) + ' · 本地校验'
+  if (provider === 'offline-fallback') return '🟡 本地离线引擎 · 实时 3D 可用'
+  if (provider === 'gemini-api') return '🟢 真 AI 实时引擎已连线（Gemini API）'
   return connected
     ? '🟢 真 AI 实时引擎已连线（本地 agy · Gemini 4）'
     : '🟡 已回退本地离线引擎（AI 响应超时）'
@@ -39,7 +47,8 @@ export async function markedRender(data) {
   const pad = Math.round(font * 0.6)
   ctx.font = 'bold ' + font + 'px sans-serif'
   ctx.textBaseline = 'middle'
-  const box = Math.ceil(ctx.measureText(GENERATED_LABEL).width) + pad * 2
+  const badge = '方案示意 · AI生成'
+  const box = Math.ceil(ctx.measureText(badge).width) + pad * 2
   ctx.fillStyle = '#121415'
   ctx.fillRect(w - box - pad, pad, box, font * 2)
   ctx.fillRect(0, h - font * 1.75, w, font * 1.75)
@@ -47,7 +56,7 @@ export async function markedRender(data) {
   ctx.lineWidth = Math.max(2, font / 12)
   ctx.strokeRect(w - box - pad, pad, box, font * 2)
   ctx.fillStyle = '#ffdc8a'
-  ctx.fillText(GENERATED_LABEL, w - box, pad + font)
+  ctx.fillText(badge, w - box, pad + font)
   ctx.textAlign = 'center'
   ctx.fillStyle = '#fff'
   ctx.font = 'bold ' + Math.round(font * 0.76) + 'px sans-serif'

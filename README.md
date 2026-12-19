@@ -4,7 +4,7 @@
 > **验收成绩**：**T05 现场验收 85 分（二档，已入账）** ｜ 独立黑盒 12 项压力验收 **98/100**
 > **红线承诺**：所有商业效果图（含预置图、3D 快照与客户上传重绘图）均**像素级硬烧「方案示意」水印**，杜绝误作实景。
 
-[一页交付说明 PDF](deliverables/doc/SAIG_26_一页交付说明.pdf) · [独立验收报告](deliverables/doc/INDEPENDENT_ACCEPTANCE_REPORT.md) · [5 分钟演示稿](deliverables/doc/DEMO_SCRIPT_5MIN.md) · [版本记录 CHANGELOG](CHANGELOG.md) · [Releases 下载](https://github.com/jiuxiao1999-netizen/saig-26-event-planner/releases)
+[公网 HTTPS 在线演示](https://plan.wcy0926lzy.com) · [管理后台 `/admin`](https://plan.wcy0926lzy.com/admin) · [一页交付说明 PDF](deliverables/doc/SAIG_26_一页交付说明.pdf) · [独立验收报告](deliverables/doc/INDEPENDENT_ACCEPTANCE_REPORT.md) · [5 分钟演示稿](deliverables/doc/DEMO_SCRIPT_5MIN.md) · [版本记录 CHANGELOG](CHANGELOG.md) · [Releases 下载](https://github.com/jiuxiao1999-netizen/saig-26-event-planner/releases)
 
 ---
 
@@ -20,7 +20,12 @@
 
 ---
 
-## 二、快速体验（双模式）
+## 二、快速体验（三模式：公网在线 / 离线单文件 / 本地部署）
+
+### 方式 0：公网 HTTPS 在线演示（推荐，Google 官方 Gemini 满血在线）
+- **前台工作台**：**https://plan.wcy0926lzy.com**
+- **后端服务监控台**：**https://plan.wcy0926lzy.com/admin**
+- 已接入 Google 官方 `gemini-3.8-flash` 拆单 + `gemini-nano-banana-3` 商业效果图重绘（含每 IP 每分钟 10 次滑窗限流与离线自动兜底）。
 
 ### 方式 1：双击即用（纯离线单文件，断网可用）
 1. 克隆本仓库，或前往 [Releases](https://github.com/jiuxiao1999-netizen/saig-26-event-planner/releases/latest) 下载最新交付 ZIP 解压。
@@ -84,7 +89,7 @@ saig-26-event-planner/
 ### 2. 系统运行时模型依赖
 
 - **纯离线模式（`dist/index.html`）**：**0% 云端大模型**，100% 本地确定性几何、排布与算价引擎运行。
-- **本地多模态模式（`./start.sh`）**：可选调用 **Gemini 4 / Gemini 3.8 Flash**（看图拆单与策展意图解析）+ **Nano Banana**（3D 蓝图锁视角商业效果图重绘）；无网或未配置服务时自动降级为本地引擎。
+- **云端 / 本地多模态模式（`https://plan.wcy0926lzy.com` 或 `./start.sh`）**：支持直连或经 `GEMINI_BASE_URL` 反代调用 Google 官方 **`gemini-3.8-flash`**（看图拆单与策展意图解析）+ **`gemini-nano-banana-3`**（3D 蓝图锁视角商业效果图重绘），并支持百炼/火山方舟回退；无网或未配置密钥时自动降级本地引擎。
 
 ---
 

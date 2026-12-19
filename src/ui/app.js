@@ -10,10 +10,14 @@ import { parsePricebook } from '../core/excel.js'
 import { applyTier, compareTiers } from '../core/tiers.js'
 import { buildCuratorialBrief, renderBriefHtml, deltaBadge, renderTierDetails } from '../core/curate.js'
 import { createScene3D } from './scene3d.js'
-import { aiStatus, watermarkPhoto, markedRender } from './feedback.js'
+import { orientation } from '../../scripts/spatial_lock.mjs'
+import { alignmentHtml, mountAlignment, rememberFrame, inheritFrame } from './alignment.js'
+import { aiStatus, providerLabel, watermarkPhoto, markedRender } from './feedback.js'
 import { svg, esc } from './svg.js'
 const $ = (x) => document.querySelector(x)
-const live = location.protocol === 'http:' && location.host === '127.0.0.1:8726'
+const live = ['http:', 'https:'].includes(location.protocol)
+let aiAvailable = live, renderAvailable = live
+let modernApi = false
 const tabs = ['方案与点位图', '实时 3D', '效果图', '策展方案书', '三档对比', '物料清单', '报价单']
 const briefs = [
   '巴公房子广场，140 人市集开幕式，主舞台、签到墙和 6 个市集展棚。',
@@ -76,7 +80,7 @@ function enterSpace(id, state) {
 let designerState,
   client = false,
   scene,
-  camera = 'iso',
+  camera = 'canonical',
   lastDiff = [],
   unknown = []
 let prices = {},
@@ -94,7 +98,7 @@ const yuan = (n) => '¥' + Number(money(n)).toLocaleString('en-US', { minimumFra
 const list = (a, fn) => a.map(fn).join('')
 const button = (name, cmd, cl = '') =>
   `<button data-cmd="${esc(cmd)}" class="${cl}">${esc(name)}</button>`
-document.body.innerHTML = `<header><strong><svg width="40" height="38" viewBox="0 0 40 38"><path fill="#007b70" d="M0 0L26 15L31 9L40 8L33 13L29 23L8 33L17 21Z"/><path fill="#e6a031" d="M0 11L15 20L9 21Z"/></svg>蜂鸟策展智能体</strong><span id="status">${live ? '正在连接本机 agy…' : '本地离线智能引擎（零外发 · 断网可用）'}</span><button data-cmd="mode" id="mode"></button><div class="designer">切换场地　<select id="switch" style="max-width:260px"><option value="1">巴公房子广场</option><option value="2">SAIG 峰会主会场</option><option value="new">+ 新建自定义场地</option></select></div><div id="zip"></div></header>
+document.body.innerHTML = `<header><strong><svg width="40" height="38" viewBox="0 0 40 38"><path fill="#007b70" d="M0 0L26 15L31 9L40 8L33 13L29 23L8 33L17 21Z"/><path fill="#e6a031" d="M0 11L15 20L9 21Z"/></svg>蜂鸟策展智能体</strong><span id="status">${live ? '正在检查 AI 引擎…' : '本地离线智能引擎（零外发 · 断网可用）'}</span><button data-cmd="mode" id="mode"></button><div class="designer">切换场地　<select id="switch" style="max-width:260px"><option value="1">巴公房子广场</option><option value="2">SAIG 峰会主会场</option><option value="new">+ 新建自定义场地</option></select></div><div id="zip"></div></header>
 <div class="workspace"><aside>
 <div class="consoleTitle"><h3>策展总控</h3><details><summary>修改记录</summary><div id="log"></div></details></div>
 <section id="flow"></section>
@@ -108,17 +112,27 @@ document.body.innerHTML = `<header><strong><svg width="40" height="38" viewBox="
 <div class="tools">${uploads()}<label class="upload">📊 传价格表<input hidden type="file" data-pricebook="1" accept=".xlsx,.xls,.csv"></label>${live ? '<label><input id="autoRender" type="checkbox">随图生图</label>' : ''}</div>
 <div class="actions">${button('生成方案', 'generate')}${button('发送指令', 'send', 'primary')}</div>
 </div>
-<footer>${live ? '在线发送会将需求与场地图交给 agy · 仅用已授权素材' : '本机离线 · 图片不外发　　Shift + 回车换行'}</footer>
+<footer>${live ? '在线模式会向 AI 服务发送需求和场地图 · 仅用已授权素材' : '本机离线 · 图片不外发　　Shift + 回车换行'}</footer>
 </aside><main></main></div>`
-if (live)
-  fetch('/api/health', { signal: AbortSignal.timeout(4000) })
-    .then((r) => r.json())
-    .then((r) => {
-      if (!$('#chatLog .turn')) $('#status').textContent = aiStatus(!!r.ok)
-    })
-    .catch(() => {
-      if (!$('#chatLog .turn')) $('#status').textContent = aiStatus(false)
-    })
+const ready = live && fetch('/api/health', { signal: AbortSignal.timeout(4000) })
+  .then(r => r.ok ? r.json() : null)
+  .catch(() => null)
+  .then(r => {
+    modernApi = !!r?.activeProvider
+    const enabled = chain => !!r?.ok && (chain ? chain.some(id => id !== 'offline') : r.preferredProvider !== 'offline-fallback')
+    aiAvailable = enabled(r?.planProviderChain)
+    renderAvailable = enabled(r?.renderProviderChain)
+    if (!renderAvailable) {
+      $('#autoRender').parentElement.hidden = true
+      refreshAction()
+      if (tab === 2) render()
+    }
+    if (!aiAvailable && !renderAvailable) $('aside footer').textContent = '本地规划 · 实时 3D 和报价可用 · 未调用 AI'
+    if (!$('#chatLog .turn')) $('#status').textContent = !r?.ok ? '🟡 服务未连接 · 本地离线引擎' :
+      r.activePlanProvider && r.activePlanProvider !== r.activeRenderProvider ?
+        '拆单 · ' + providerLabel(r.activePlanProvider) + '　生图 · ' + providerLabel(r.activeRenderProvider) :
+        aiStatus(true, r.activeProvider)
+  })
 function field(k, v, i = '', type = 'number') {
   return `<input type="${type}" aria-label="${k}" data-field="${k}" data-i="${i}" value="${esc(v)}" ${type === 'number' ? 'step="any"' : 'maxlength="90"'}>`
 }
@@ -144,7 +158,7 @@ function uploads() {
   )
 }
 function renderButton() {
-  if (client || !live) return ''
+  if (client || !renderAvailable) return ''
   return drawing
     ? '<span class="drawingState">效果图生成中…</span>'
     : button('✨ AI 实时生成商业效果图', 'ai-render', 'renderBtn')
@@ -159,18 +173,23 @@ function venueEditor() {
      : ''
  }</div>`
 }
-function custom() {
-  return s.venue.mode === 'custom' || !!s.venue.customPhotoDataUrl || !!s.venue.customFloorplanDataUrl
+function custom(plan = s) {
+  return plan.venue.mode === 'custom' || !!plan.venue.customPhotoDataUrl || !!plan.venue.customFloorplanDataUrl
 }
 function photos() {
   const own = custom()
   const url = s.aiRenderDataUrl || (own ? s.venue.customPhotoDataUrl : pictures[s.v - 1][1])
   const title = s.aiRenderDataUrl
-    ? '商业效果图 · Nano Banana'
+    ? '商业效果图 · AI 生成'
     : own
       ? '客户上传场地图（仅作场地示意）'
       : '商业氛围效果图（Nano Banana · 方案示意）'
   const label = s.aiRenderDataUrl ? GENERATED_LABEL : own ? UPLOAD_LABEL : AI_RENDER_LABEL
+  if (s.aiRenderDataUrl || !own) return alignmentHtml(s, {
+    url, title, label, action: renderButton(),
+    redraw: !client && renderAvailable && !drawing ? button('几何漂移？一键强锁重绘', 'ai-relock', 'primary') : '',
+    download: button('导出 PNG（方案示意 · 实时 3D 渲染）', 'png'),
+  })
   return `<div class="photos"><div><h3>${title}</h3>${url ? `<img alt="场地参考" src="${esc(url)}"><p class="warning">${label}</p>` : '<div class="empty">尚未上传场地图</div>'}${renderButton()}</div><div><h3>实时 3D 布局渲染快照</h3><div id="snapshot" class="empty">正在渲染</div><p>${LIVE3D_LABEL}</p>${button('导出 PNG（方案示意 · 实时 3D 渲染）', 'png', 'primary')}</div></div>`
 }
 function pending() {
@@ -275,13 +294,14 @@ function render(inlineEdit = false) {
     $('.total strong').textContent = yuan(q.total)
     return
   }
+  if (tab === 2 && badge.level === 'ok') badge.text = '2D 与 3D 共用本版点位 · 效果图需目视核验'
   const pdf = exp('导出活动方案 PDF', 'pdf')
   let body = ''
   if (tab <= 1) {
     const graphic =
       tab === 0
         ? `${svg(s, p.id)}<div class="legend">每格 1 m　·　粗线 5 m　<span>┄ 安全通道</span>　<em>▧ 扩展预留区</em>　↑ 北　·　左上角为原点</div>`
-        : `<div id="space"></div><div class="bar">${list(['iso', 'top', 'audience', 'stage'], (k, i) => button(['轴测', '俯视', '观众视角', '舞台视角'][i], 'camera-' + k, camera === k ? 'primary' : ''))}${button('导出 PNG', 'png')}</div><small id="sceneInfo"></small>`
+        : `<div id="space"></div><div class="canonical-guide">标准机位 · ${esc(orientation(s))}</div><div class="bar">${list(['canonical', 'iso', 'top', 'audience', 'stage'], (k, i) => button(['锁定正南机位', '轴测', '俯视', '观众视角', '舞台视角'][i], 'camera-' + k, camera === k ? 'primary' : ''))}${button('导出 PNG', 'png')}</div><small id="sceneInfo"></small>`
     body = `<div class="split"><div class="drawing">${graphic}</div><div class="points"><h3>点位索引　${s.points.length}</h3>${list(s.points, (r) => `<button class="${p.id === r.id ? 'active' : ''}" data-point="${r.id}"><b>${r.id}</b>${esc(r.name)}</button>`)}</div></div>
  <div class="edit"><h3>${p.id}　${esc(p.name)}　<small>${p.qty} ${p.unit}　${yuan(p.subtotal)}　${esc(p.unitSpec)}</small></h3>
  ${client ? `${p.spec} m　·　${esc(p.material)}` : `<div class="fields">${list(['x', 'y', 'w', 'd', 'h'], (k, i) => `<label>${['X', 'Y', '宽', '深', '高'][i]} m ${field(k, p[k] / 10, idx)}</label>`)}${p.pricingMode === 'area' ? '' : `<label>数量 ${field('qty', p.qty, idx)}</label>`}<label>材质 ${field('material', p.material, idx, 'text')}</label></div>`}</div>${!client && !tab ? venueEditor() : ''}`
@@ -319,6 +339,8 @@ function render(inlineEdit = false) {
     const view = preview()
     $('#sceneInfo').textContent =
       `${view.seatCount()} 席 · 拖动旋转，滚轮缩放，点击选择点位${client ? '' : ' · ' + (view.mode === 'webgl' ? 'WebGL' : 'Canvas 2.5D')}`
+  } else if (tab === 2 && $('.alignment')) {
+    void mountAlignment($('.alignment'), s, preview())
   } else if (tab === 2) {
     const dest = $('#snapshot')
     preview()
@@ -375,6 +397,7 @@ function change(title, fn, inlineEdit = false) {
         delete next.aiRenderDataUrl
         renderPrompt = ''
       }
+      inheritFrame(s, next)
       uploadPreview = null
       accepted = true
       s = next
@@ -421,7 +444,8 @@ function reply(bubble, before, tasks, ai, message) {
   const missing = unknown.length
     ? `<div class="missing">未识别或待确认 · ${esc(unknown.join('、'))}</div>`
     : ''
-  const engine = ai ? 'Gemini 4 Hydrogen（实时多模态）' : '本地确定性语义引擎'
+  const engine = !ai ? '本地确定性语义引擎' : !ai.provider || ai.provider === 'local-agy' ?
+    'Gemini 4 Hydrogen（实时多模态）' : esc(providerLabel(ai.provider)) + ' · ' + esc(ai.model)
   bubble.innerHTML =
     row(
       '🧠 意图理解与拆单',
@@ -434,8 +458,8 @@ function reply(bubble, before, tasks, ai, message) {
     row('🧊 Three.js 实时 3D', sceneState) +
     row('💰 整数分核价引擎', `<div class="amount">${yuan(before)} → ${yuan(quote(s).total)}</div>`) +
     row(
-      '🎨 商业效果图（Nano Banana）',
-      `<div class="art">${message || (live ? '本轮未请求生成' : '离线 · 未调用生图')}</div>`,
+      '🎨 商业效果图',
+      `<div class="art">${message || (renderAvailable ? '本轮未请求生成' : '离线 · 未调用生图')}</div>`,
     ) +
     '<div class="renderAction"></div>'
   $('#note').hidden = true
@@ -473,12 +497,14 @@ async function request(path, body, timeout) {
     body: JSON.stringify(body),
     signal: AbortSignal.timeout(timeout),
   })
+  if (r.status === 429) throw Object.assign(Error((await r.json()).reason), { limited: true })
   if (!r.ok) throw Error()
   return r.json()
 }
 function summary(plan) {
   return {
     venue: plan.v,
+    entrance: plan.venue.entrance,
     title: plan.title,
     W: plan.W / 10,
     H: plan.H / 10,
@@ -492,16 +518,17 @@ function summary(plan) {
       x: p.x / 10,
       y: p.y / 10,
       qty: p.qty,
+      unit: p.unit,
       material: p.material.slice(0, 90),
     })),
   }
 }
-async function paint(bubble, prompt) {
+async function paint(bubble, prompt, lockStrength = 'strict') {
   const target = s
   const version = planVersion(target)
   const art = bubble.querySelector('.art')
   drawing = true
-  art.textContent = '正在请求 Nano Banana…'
+  art.textContent = '正在按当前 3D 蓝图生成效果图…'
   refreshAction()
   if (tab === 2) render()
   try {
@@ -510,24 +537,34 @@ async function paint(bubble, prompt) {
     const r = await request(
       'ai-render',
       {
+        lockStrength,
         prompt: prompt || '按本版场地与点位生成活动全景',
-        layout3dDataUrl,
+        [modernApi ? 'blueprintDataUrl' : 'layout3dDataUrl']: layout3dDataUrl,
         venueTitle: target.title,
         pointsSummary: summary(target),
-        sitePhotoDataUrl: target.venue.customPhotoDataUrl || undefined,
+        [modernApi ? 'venuePhotoDataUrl' : 'sitePhotoDataUrl']: custom(target)
+          ? target.venue.customPhotoDataUrl || undefined
+          : pictures[target.v - 1][0],
       },
-      185000,
+      350000,
     )
+    if (r.provider === 'offline-fallback' || r.isPreset) {
+      $('#status').textContent = aiStatus(false, 'offline-fallback')
+      art.textContent = r.reason + '。未生成新图，已保留原图和实时 3D。'
+      return
+    }
     if (!r.ok || !r.imageDataUrl) throw Error()
+    $('#status').textContent = aiStatus(true, r.provider)
     const marked = await markedRender(r.imageDataUrl)
     if (s !== target || planVersion(s) !== version) {
       art.textContent = '方案已变化，旧版效果图未应用'
       return
     }
     s = { ...target, aiRenderDataUrl: marked }
+    rememberFrame(s, layout3dDataUrl, lockStrength)
     art.innerHTML = `<img alt="${GENERATED_LABEL}" src="${marked}">${GENERATED_LABEL} · v${planVersion(s)}`
-  } catch {
-    art.textContent = '本次生图失败，已保留原图与报价'
+  } catch (e) {
+    art.textContent = e.limited ? e.message : '本次生图失败，已保留原图与报价'
   } finally {
     drawing = false
     refreshAction()
@@ -543,10 +580,12 @@ function clearEntry() {
   $('#chat').tabIndex = 0
 }
 async function run(force = false, shortcut = '') {
-  const direct = shortcut === 'ai-render'
-  const images = shortcut && !direct ? {} : { ...uploadPreview?.images, ...Object.fromEntries(staged) }
+  const relock = shortcut === 'ai-relock'
+  const direct = shortcut === 'ai-render' || relock
+  if (direct && drawing) return
+  const images = relock || (shortcut && !direct) ? {} : { ...uploadPreview?.images, ...Object.fromEntries(staged) }
   const text = direct
-    ? '重画一张商业效果图'
+    ? (relock ? '按当前点位强锁重绘' : '重画一张商业效果图')
     : shortcut ||
       $('#brief').value.trim() ||
       (force && !Object.keys(images).length
@@ -554,6 +593,7 @@ async function run(force = false, shortcut = '') {
         : staged.size || s.venue.customPhotoDataUrl || s.venue.customFloorplanDataUrl
           ? '更新场地附件'
           : '')
+  if (live) await ready
   if (!text || document.body.inert || client) return
   const before = quote(s).total
   const bubble = userTurn(
@@ -566,11 +606,11 @@ async function run(force = false, shortcut = '') {
     if (!shortcut) clearEntry()
     return reply(bubble, before, [note])
   }
-  if (direct && !staged.size) {
+  if (direct && (relock || !staged.size)) {
     lastDiff = []
     unknown = []
     reply(bubble, before, ['按当前点位重绘'])
-    if (live && !drawing) void paint(bubble, renderPrompt)
+    if (renderAvailable && !drawing) void paint(bubble, renderPrompt, relock ? 'max' : 'strict')
     return
   }
   document.body.inert = true
@@ -582,7 +622,8 @@ async function run(force = false, shortcut = '') {
     const creating = blank || isNew(text, null, images)
     const photo = images.customPhotoDataUrl || ((!creating || blank) && s.venue.customPhotoDataUrl) || undefined
     const floor = images.customFloorplanDataUrl || ((!creating || blank) && s.venue.customFloorplanDataUrl) || undefined
-    const requested = live && (!shortcut || direct)
+    const requested = aiAvailable && (!shortcut || direct)
+    let fallbackReason
     if (requested) {
       try {
         const data = await request(
@@ -595,18 +636,22 @@ async function run(force = false, shortcut = '') {
             photoDataUrl: photo,
             floorplanDataUrl: floor,
           },
-          27000,
+          55000,
         )
-        if (
+        if (data.provider === 'offline-fallback') {
+          fallbackReason = data.reason
+        } else if (
           typeof data.advice !== 'string' ||
           !Array.isArray(data.commands) ||
           !['new', 'modify'].includes(data.mode) ||
           ![1, 2].includes(data.venue)
-        )
+        ) {
           throw Error()
-        ai = data
-      } catch {}
-      $('#status').textContent = aiStatus(!!ai)
+        } else ai = data
+      } catch (e) {
+        if (e.limited) fallbackReason = e.message
+      }
+      $('#status').textContent = aiStatus(!!ai, fallbackReason ? 'offline-fallback' : ai?.provider)
     }
     const fresh = blank || isNew(text, ai, images)
     if (blank) {
@@ -626,6 +671,7 @@ async function run(force = false, shortcut = '') {
       }
     })
     const tasks = result?.tasks || []
+    if (fallbackReason) tasks.unshift('已回退本地规划 · ' + fallbackReason)
     if (!accepted) tasks.splice(0, tasks.length, note)
     else {
       if (fresh) lastBrief = text
@@ -640,7 +686,7 @@ async function run(force = false, shortcut = '') {
     }
     const trigger = accepted && (wantsRender(text) || (!shortcut && photo && $('#autoRender')?.checked))
     reply(bubble, before, tasks, ai, trigger && drawing ? '上一张仍在生成，请稍后重试' : '')
-    if (trigger && live && !drawing) void paint(bubble, ai?.renderPrompt || text)
+    if (trigger && renderAvailable && !drawing) void paint(bubble, ai?.renderPrompt || text)
   } finally {
     document.body.inert = false
     if (!shortcut) $('#chat').focus({ preventScroll: true })
@@ -685,7 +731,8 @@ async function download(c) {
   if (errors(s).length) return
   try {
     const plan = s
-    const snapshot3dPng = await preview().captureWatermarkedPng()
+    // Only the explicit free-camera PNG export follows the orbit view.
+    const snapshot3dPng = await preview().captureWatermarkedPng(c !== 'png' || tab !== 1)
     const a = document.createElement('a')
     if (c === 'png') {
       if (!snapshot3dPng) throw Error('暂时无法生成预览')
@@ -754,6 +801,7 @@ document.onclick = (e) => {
     s = structuredClone(designerState)
     applyTier(s, c.slice(5))
     if (planVersion(s) !== planVersion(designerState)) delete s.aiRenderDataUrl
+    else inheritFrame(designerState, s)
   } else if (c.startsWith('tier-')) return change('切换方案档位', (d) => applyTier(d, c.slice(5)))
   else if (['png', 'zip', 'xlsx', 'html', 'pdf'].includes(c)) return download(c)
   else if (client) return

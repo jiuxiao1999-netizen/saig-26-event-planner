@@ -23,6 +23,49 @@ function chair(h) {
   parts.forEach((p) => p.dispose())
   return g
 }
+// Coordinates in plan dm are measured from the north-west corner of each footprint.
+export function worldFootprint(p) {
+  return { x: (p.x + p.w / 2) / 10, z: (p.y + p.d / 2) / 10, w: p.w / 10, d: p.d / 10 }
+}
+
+// Fit the venue and the tallest truss into the view frustum with a fixed 45° pitch.
+// A zero yaw camera looking from +Z to -Z preserves east on screen right.
+export function lockCanonicalBlueprintCamera(camera, plan) {
+  const w = plan.W / 10, d = plan.H / 10
+  const height = Math.max(0, ...plan.points.map(p => p.kind === 'stage' ?
+    Math.max(4.65, p.h / 10 + 3.05) : p.h / 10))
+  const target = new T.Vector3(w / 2, height / 2, d / 2)
+  camera.zoom = 1
+  camera.up.set(0, 1, 0)
+  const tan = Math.tan(T.MathUtils.degToRad(camera.fov / 2))
+  let distance = 0
+  for (const y of [-height / 2, height / 2]) {
+    for (const z of [-d / 2, d / 2]) {
+      const near = (y + z) * Math.SQRT1_2
+      const vertical = (y - z) * Math.SQRT1_2
+      distance = Math.max(distance, near + Math.max(
+        w / (2 * camera.aspect * 0.93), Math.abs(vertical) / 0.89,
+      ) / tan)
+    }
+  }
+  camera.position.copy(target).addScaledVector(new T.Vector3(0, 1, 1), distance * Math.SQRT1_2)
+  camera.lookAt(target)
+  camera.far = Math.max(1000, 3 * distance)
+  camera.updateProjectionMatrix()
+  camera.updateMatrixWorld()
+  return target
+}
+
+export function blueprintProjection(plan) {
+  const camera = new T.PerspectiveCamera(42, 16 / 9, 0.04, 1000)
+  lockCanonicalBlueprintCamera(camera, plan)
+  return plan.points.map(p => {
+    const { x, z } = worldFootprint(p)
+    const screen = new T.Vector3(x, 0, z).project(camera)
+    return { id: p.id, left: (screen.x + 1) / 2, top: (1 - screen.y) / 2 }
+  })
+}
+
 function populate(root, s) {
   const W = s.W / 10,
     D = s.H / 10
@@ -47,6 +90,16 @@ function populate(root, s) {
     return add(new T.BoxGeometry(w, h, d), color, x, b + h / 2, z, lit)
   }
   box(W / 2, D / 2, W, D, 0.18, 0xdce4df, -0.18)
+  // The perimeter and north marker remain visible on the unlabelled reference frame.
+  for (const side of [0.035, -0.035]) {
+    box(W / 2, side > 0 ? side : D + side, W, 0.07, 0.016, green, 0, true)
+    box(side > 0 ? side : W + side, D / 2, 0.07, D, 0.016, green, 0, true)
+  }
+  const north = new T.Shape()
+  north.moveTo(0, 0.32)
+  north.lineTo(-0.24, -0.18)
+  north.lineTo(0.24, -0.18)
+  add(new T.ShapeGeometry(north).rotateX(-Math.PI / 2), green, W / 2, 0.02, -0.38, true)
   for (const lane of s.venue.channels) {
     const x = lane.x / 10,
       z = lane.y / 10,
@@ -86,12 +139,8 @@ function populate(root, s) {
   )
   for (const p of s.points) {
     id = p.id
-    const w = p.w / 10,
-      d = p.d / 10,
-      h = p.h / 10,
-      x = p.x / 10 + w / 2,
-      z = p.y / 10 + d / 2,
-      back = p.y / 10
+    const { x, z, w, d } = worldFootprint(p)
+    const h = p.h / 10, back = p.y / 10
     switch (p.kind) {
       case 'seating': {
         const layout = computeSeatingLayout(p)
@@ -123,7 +172,7 @@ function populate(root, s) {
           box(a, b, 2.96, 2.96, 0.045, green, h * 0.625)
           add(
             new T.ConeGeometry(3 / Math.sqrt(2), h * 0.28, 4).rotateY(Math.PI / 4),
-            ivory,
+            0xf1b16f,
             a,
             h * 0.86,
             b,
@@ -262,7 +311,7 @@ export function createScene3D(container, { onSelectPoint } = {}) {
     version,
     state,
     selectedId,
-    preset = 'iso',
+    preset = 'canonical',
     start,
     disposed = false
   const scene = new T.Scene(),
@@ -292,8 +341,16 @@ export function createScene3D(container, { onSelectPoint } = {}) {
   } catch {
     fallback()
   }
+  const compass = document.createElement('div')
+  compass.className = 'compass'
+  compass.innerHTML = '<b>北</b><b>东</b><b>南</b><b>西</b>'
   function draw() {
     if (!state || disposed) return
+    const angle = controls?.getAzimuthalAngle() ?? 0
+    compass.style.setProperty('--heading', angle + 'rad')
+    const aligned = Math.abs(angle) < 0.001
+    compass.title = aligned ? '北在上，西在左，东在右' : '自由观察中，生图仍从正南朝北取景'
+    container.dataset.aligned = String(aligned)
     try {
       camera.updateMatrixWorld()
       root.updateMatrixWorld()
@@ -309,7 +366,7 @@ export function createScene3D(container, { onSelectPoint } = {}) {
     }
   }
   function mount() {
-    container.replaceChildren(canvas)
+    container.replaceChildren(canvas, compass)
     canvas.style.cssText = 'display:block;width:100%;height:100%'
     controls = new OrbitControls(camera, canvas)
     controls.maxPolarAngle = Math.PI * 0.495
@@ -347,6 +404,12 @@ export function createScene3D(container, { onSelectPoint } = {}) {
   function setCamera(name) {
     preset = name
     if (!state || !controls) return
+    if (name === 'canonical') {
+      controls.target.copy(lockCanonicalBlueprintCamera(camera, state))
+      controls.update()
+      draw()
+      return
+    }
     const w = state.W / 10,
       d = state.H / 10,
       a = state.points.find((p) => p.kind === 'stage')
@@ -424,7 +487,7 @@ export function createScene3D(container, { onSelectPoint } = {}) {
         sun.position.copy(sun.target.position).add(new T.Vector3(r, 2 * r, r * 0.7))
         Object.assign(sun.shadow.camera, { left: -r, right: r, top: r, bottom: -r, far: r * 5 })
         sun.shadow.camera.updateProjectionMatrix()
-        if (fit || ['audience', 'stage'].includes(preset)) setCamera(preset)
+        if (fit || ['canonical', 'audience', 'stage'].includes(preset)) setCamera(preset)
       }
       highlight(id)
     } catch {
@@ -437,17 +500,14 @@ export function createScene3D(container, { onSelectPoint } = {}) {
     if (!version || (!renderer && !ctx)) throw Error('3D 布局不可用')
     const { width, height } = canvas
     const selected = selectedId
-    const lens = camera.clone()
-    // 保持当前机位和视场，宽屏视口转成 16:9 时也不能切掉两侧点位。
-    lens.aspect = 1280 / 720
-    lens.zoom *= Math.min(1, lens.aspect / camera.aspect)
-    lens.updateProjectionMatrix()
+    const lens = new T.PerspectiveCamera(42, 16 / 9, 0.04, 1000)
+    lockCanonicalBlueprintCamera(lens, state)
     try {
       highlight(null)
       if (renderer) {
         renderer.setSize(1280, 720, false)
         renderer.render(scene, lens)
-        return canvas.toDataURL('image/png')
+        if (!renderer.getContext().isContextLost()) return canvas.toDataURL('image/png')
       }
       const out = document.createElement('canvas')
       out.width = 1280
@@ -459,18 +519,24 @@ export function createScene3D(container, { onSelectPoint } = {}) {
       highlight(selected)
     }
   }
-  async function captureWatermarkedPng() {
+  async function captureWatermarkedPng(canonical = true) {
     try {
       if (!version || (!renderer && !ctx)) return ''
-      draw()
+      const capturedVersion = version
+      let source = canvas
+      if (canonical) {
+        source = new Image()
+        source.src = await captureBlueprintPng()
+        await source.decode()
+      } else draw()
       const out = document.createElement('canvas')
-      out.width = canvas.width
-      out.height = canvas.height
+      out.width = source.width
+      out.height = source.height
       const c = out.getContext('2d'),
         size = Math.max(12, out.width * 0.018)
-      c.drawImage(canvas, 0, 0)
+      c.drawImage(source, 0, 0)
       c.font = '600 ' + size + 'px sans-serif'
-      const label = LIVE3D_LABEL + ' · v' + version,
+      const label = LIVE3D_LABEL + ' · v' + capturedVersion,
         width = c.measureText(label).width + size * 2
       c.fillStyle = '#092b30d9'
       c.fillRect(out.width - width, out.height - size * 2.4, width, size * 2.4)
@@ -490,6 +556,7 @@ export function createScene3D(container, { onSelectPoint } = {}) {
     sun.shadow.dispose()
     renderer?.dispose()
     canvas.remove()
+    compass.remove()
   }
   try {
     mount()
