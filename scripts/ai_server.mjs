@@ -26,9 +26,23 @@ th{color:#8eb3ad;font-weight:600;background:#0e1b1f}
 .sec b{color:#fff;display:block;margin-bottom:2px}
 .card{min-width:0;overflow:auto;overflow-wrap:anywhere}
 @media(max-width:920px){.grid2,.grid4{grid-template-columns:1fr}header,.brand{flex-wrap:wrap;gap:12px}.wrap{padding:14px}}
+header,.actions{flex-wrap:wrap;gap:10px}
+.actions{display:flex;align-items:center}
+#theme-toggle{white-space:nowrap}
+html[data-theme="dark"]{color-scheme:dark}
+html[data-theme="light"] body{background:#edf3f2;color:#183c42}
+[data-theme="light"] :is(header,.card,th,td,.sec div,.btn.ghost){border-color:#c8dbd8}
+[data-theme="light"] .card{background:white}
+[data-theme="light"] :is(.brand h1,h2,.card strong,.sec b){color:#123c41}
+[data-theme="light"] :is(.card small,th){color:#456561}
+[data-theme="light"] :is(th,.sec div,.btn.ghost){background:#eff7f5;color:#234b47}
+[data-theme="light"] :is(.pill,.badge){background:#d8f6ed;color:#07594e}
+[data-theme="light"] :is(.ok,.sub){color:#056751}
+[data-theme="light"] .warn{color:#854b00}
+[data-theme="light"] .err{color:#aa263c}
 </style></head><body><div class="wrap">
 <header><div class="brand"><h1>蜂鸟策展智能体 · 后端服务管理后台（Admin Console）</h1><span class="badge" id="alive">● NODE API 运行中</span></div>
-<div style="display:flex;gap:10px"><button class="btn" onclick="ping()">执行探活自检</button><a class="btn ghost" href="/">返回前台工作台 ↗</a></div></header>
+<div class="actions"><button class="btn ghost" type="button" id="theme-toggle"></button><button class="btn" onclick="ping()">执行探活自检</button><a class="btn ghost" href="/">返回前台工作台 ↗</a></div></header>
 <div class="grid4" id="kpis"></div>
 <div class="grid2">
 <div class="card"><h2>AI 模型路由与引擎状态<span class="pill" id="provider">正在读取配置</span></h2><table><thead><tr><th>引擎模块</th><th>模型 / 服务</th><th>尝试顺序</th><th>当前通道</th></tr></thead><tbody id="models"></tbody></table><div class="sub">启动时显示首选，调用后按任务显示最近结果。offline 使用本地规则和预置示意图，模型名仅供配置参考。</div></div>
@@ -36,6 +50,24 @@ th{color:#8eb3ad;font-weight:600;background:#0e1b1f}
 </div>
 <div class="card"><h2>实时 API 接口调用日志<span class="pill" id="mem"></span></h2><table><thead><tr><th>时间</th><th>方法</th><th>接口路径</th><th>HTTP</th><th>耗时</th><th>调用说明</th></tr></thead><tbody id="logs"></tbody></table></div>
 </div><script>
+const themeButton = document.getElementById('theme-toggle')
+function applyTheme(theme) {
+  document.documentElement.dataset.theme = theme
+  const next = theme === 'dark' ? '浅色' : '深色'
+  themeButton.textContent = (theme === 'dark' ? '☀ ' : '☾ ') + next
+  themeButton.title = '切换到' + next + '主题'
+  themeButton.setAttribute('aria-label', themeButton.title)
+}
+let initialTheme = 'dark'
+try {
+  const saved = localStorage.getItem('hbirdTheme')
+  if (saved === 'dark' || saved === 'light') initialTheme = saved
+} catch {}
+applyTheme(initialTheme)
+themeButton.onclick = () => {
+  applyTheme(document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark')
+  try { localStorage.setItem('hbirdTheme', document.documentElement.dataset.theme) } catch {}
+}
 function esc(value){
   const el=document.createElement('span');
   el.textContent=String(value);

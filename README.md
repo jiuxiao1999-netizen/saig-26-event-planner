@@ -91,6 +91,17 @@ saig-26-event-planner/
 - **纯离线模式（`dist/index.html`）**：**0% 云端大模型**，100% 本地确定性几何、排布与算价引擎运行。
 - **云端 / 本地多模态模式（`https://plan.wcy0926lzy.com` 或 `./start.sh`）**：支持直连或经 `GEMINI_BASE_URL` 反代调用 Google 官方 **`gemini-3.8-flash`**（看图拆单与策展意图解析）+ **`gemini-nano-banana-3`**（3D 蓝图锁视角商业效果图重绘），并支持百炼/火山方舟回退；无网或未配置密钥时自动降级本地引擎。
 
+
+### 3. 模型与核心组件官方来源及引用链接
+
+| 模型 / 组件 | 角色 | 官方来源与文档链接 |
+| :--- | :--- | :--- |
+| **OpenAI Codex** | 研发阶段核心引擎、3D/报价实现与黑盒验收 | https://openai.com/codex/ |
+| **Anthropic Claude** | 研发阶段总架构契约与双场地几何规划 | https://www.anthropic.com/claude |
+| **Google Gemini API（Gemini / Nano Banana）** | 研发阶段效果图生成 + 运行时看图拆单与重绘 | https://ai.google.dev/gemini-api/docs |
+| **Three.js** | 实时 3D 场地空间预览引擎 | https://threejs.org/ |
+| **SheetJS** | 前端 Excel（`.xlsx`）价格表解析与四表导出 | https://sheetjs.com/ |
+| **Bun** | 前端构建与 188 项自动化测试运行时 | https://bun.sh/ |
 ---
 
 ## 六、本地开发、测试与 Git 版本管理

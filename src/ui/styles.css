@@ -1035,3 +1035,68 @@ aside footer {
   .align-tools span { margin-left:0 }
   .align-tools button { padding:6px 8px }
 }
+
+header {
+  flex-wrap: wrap;
+  height: auto;
+  min-height: 72px;
+  padding-block: 10px;
+  gap: 10px 16px;
+}
+header button { white-space: nowrap; flex-shrink: 0 }
+header .designer { display: flex; align-items: center; min-width: 0; white-space: nowrap }
+#theme-toggle { color: #075f55; background: #e4f5f0; border-color: #91c4bb; font-weight: 600 }
+#theme-toggle:hover { background: #c8ede4 }
+@media (max-width: 640px) {
+  header strong { font-size: 17px; gap: 6px }
+  header strong svg { width: 30px }
+  #theme-toggle { margin-left: auto; padding-inline: 9px }
+  #status { width: 100% }
+  header .designer { width: 100% }
+  header select { flex: 1 }
+}
+
+html[data-theme="dark"] {
+  color-scheme: dark;
+  --panel: #14282e;
+  --field: #203b42;
+  --line: #426068;
+  --ink: #edf7f6;
+  --muted: #b4cece;
+  --mint: #74e8cd;
+  --amber: #ffd58c;
+}
+[data-theme="dark"] body { background: #09171c; color: var(--ink) }
+[data-theme="dark"] :is(header,main,dialog) { background: var(--panel); color: var(--ink) }
+[data-theme="dark"] #composer, [data-theme="dark"] :is(button,select,input,textarea,.upload) {
+  background: var(--field);
+  color: var(--ink);
+  border-color: #57767d;
+}
+[data-theme="dark"] :is(header,nav,td,th,.tools,article section,.tier-detail,.tiers > div) { border-color: var(--line) }
+[data-theme="dark"] :is(#attachments,#mounted) button,
+[data-theme="dark"] :is(th,.edit,.tiers > div,.align-plan,.delta,.viewport,.empty,.align-tools button,.tools .upload) {
+  background: var(--field);
+  color: var(--ink);
+}
+[data-theme="dark"] :is(small,.fields label,.legend,.total,.custom,.align-heading span,.align-control,.materials input[data-field=unitSpec]) { color: var(--muted) }
+[data-theme="dark"] :is(.fields input,.align-heading) { color: var(--ink) }
+[data-theme="dark"] #status, [data-theme="dark"] :is(.on,.total strong,.legend span,.points button b,.upload,.all-checked,article h3,.canonical-guide,.align-plan h3 span,.anchor-list em) { color: var(--mint) }
+html[data-theme="dark"] nav button { background: transparent; border-color: transparent; color: var(--muted) }
+[data-theme="dark"] nav button.on { color: var(--mint); border-color: currentColor }
+[data-theme="dark"] :is(.good,.saving,.materials tr:has(:checked),.tiers .chosen,.align-tools [aria-pressed=true]) {
+  background: #124c46;
+  color: var(--mint);
+  border-color: #53cbb3;
+}
+[data-theme="dark"] :is(em,.align-tools span,.align-legend) { color: var(--amber) }
+[data-theme="dark"] :is(.active,.warning,.good.warn,#pending:not(:empty),.increase,.materials tr:focus-within,.renderBtn,#theme-toggle) {
+  background: #49371e;
+  color: var(--amber);
+  border-color: #b28a4b;
+}
+[data-theme="dark"] :is(.bad,.good.error,.materials button[data-cmd^=remove]) { background: #532934; color: #ffb9c0 }
+[data-theme="dark"] :is(button:hover,.upload:hover,.anchor-list .located,#theme-toggle:hover) { background: #305963; color: white }
+[data-theme="dark"] button.primary { background: #00796c; color: white }
+[data-theme="dark"] button.primary:hover { background: #006455 }
+[data-theme="dark"] #space:has([data-aligned=false]) + .canonical-guide::before { color: var(--amber) }

@@ -98,7 +98,7 @@ const yuan = (n) => '¥' + Number(money(n)).toLocaleString('en-US', { minimumFra
 const list = (a, fn) => a.map(fn).join('')
 const button = (name, cmd, cl = '') =>
   `<button data-cmd="${esc(cmd)}" class="${cl}">${esc(name)}</button>`
-document.body.innerHTML = `<header><strong><svg width="40" height="38" viewBox="0 0 40 38"><path fill="#007b70" d="M0 0L26 15L31 9L40 8L33 13L29 23L8 33L17 21Z"/><path fill="#e6a031" d="M0 11L15 20L9 21Z"/></svg>蜂鸟策展智能体</strong><span id="status">${live ? '正在检查 AI 引擎…' : '本地离线智能引擎（零外发 · 断网可用）'}</span><button data-cmd="mode" id="mode"></button><div class="designer">切换场地　<select id="switch" style="max-width:260px"><option value="1">巴公房子广场</option><option value="2">SAIG 峰会主会场</option><option value="new">+ 新建自定义场地</option></select></div><div id="zip"></div></header>
+document.body.innerHTML = `<header><strong><svg width="40" height="38" viewBox="0 0 40 38"><path fill="#007b70" d="M0 0L26 15L31 9L40 8L33 13L29 23L8 33L17 21Z"/><path fill="#e6a031" d="M0 11L15 20L9 21Z"/></svg>蜂鸟策展智能体</strong><button type="button" id="theme-toggle"></button><span id="status">${live ? '正在检查 AI 引擎…' : '本地离线智能引擎（零外发 · 断网可用）'}</span><button data-cmd="mode" id="mode"></button><div class="designer">切换场地　<select id="switch" style="max-width:260px"><option value="1">巴公房子广场</option><option value="2">SAIG 峰会主会场</option><option value="new">+ 新建自定义场地</option></select></div><div id="zip"></div></header>
 <div class="workspace"><aside>
 <div class="consoleTitle"><h3>策展总控</h3><details><summary>修改记录</summary><div id="log"></div></details></div>
 <section id="flow"></section>
@@ -114,6 +114,25 @@ document.body.innerHTML = `<header><strong><svg width="40" height="38" viewBox="
 </div>
 <footer>${live ? '在线模式会向 AI 服务发送需求和场地图 · 仅用已授权素材' : '本机离线 · 图片不外发　　Shift + 回车换行'}</footer>
 </aside><main></main></div>`
+const themeButton = document.getElementById('theme-toggle')
+function applyTheme(theme) {
+  document.documentElement.dataset.theme = theme
+  const next = theme === 'dark' ? '浅色' : '深色'
+  themeButton.textContent = (theme === 'dark' ? '☀ ' : '☾ ') + next
+  themeButton.title = '切换到' + next + '主题'
+  themeButton.setAttribute('aria-label', themeButton.title)
+}
+let initialTheme = 'light'
+try {
+  const saved = localStorage.getItem('hbirdTheme')
+  if (saved === 'dark' || saved === 'light') initialTheme = saved
+} catch {}
+applyTheme(initialTheme)
+themeButton.onclick = () => {
+  applyTheme(document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark')
+  try { localStorage.setItem('hbirdTheme', document.documentElement.dataset.theme) } catch {}
+}
+
 const ready = live && fetch('/api/health', { signal: AbortSignal.timeout(4000) })
   .then(r => r.ok ? r.json() : null)
   .catch(() => null)
