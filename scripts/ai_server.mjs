@@ -17,7 +17,7 @@ import { join, resolve, dirname } from 'node:path'
 
 const run = promisify(execFile)
 const host = '127.0.0.1:8726'
-const agy = '/Users/mac/.local/bin/agy'
+const agy = process.env.AGY_BIN || join(homedir(), '.local', 'bin', 'agy')
 const planModel = 'gemini-4-hydrogen-low'
 const startedAt = Date.now()
 const auditLogs = []

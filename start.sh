@@ -1,5 +1,6 @@
 #!/bin/sh
 set -eu
 cd "$(dirname "$0")"
-export PATH="/Users/mac/.local/opt/hackathon-tools/bin:$PATH"
-exec /Users/mac/.local/opt/hackathon-tools/bin/node scripts/ai_server.mjs
+export PATH="$HOME/.local/opt/hackathon-tools/bin:$PATH"
+NODE_BIN="${NODE_BIN:-$(command -v node)}"
+exec "$NODE_BIN" scripts/ai_server.mjs
